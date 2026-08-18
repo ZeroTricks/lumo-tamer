@@ -17,13 +17,15 @@ import { initHome } from './app/paths.js';
 initHome(args['--home']);
 
 // Now safe to import config and logger
-const { initConfig, getLogConfig } = await import('./app/config.js');
+const { initConfig, getLogConfig, isUsingConfigDefaults } = await import('./app/config.js');
+const { getConfigPath } = await import('./app/config-file.js');
 const { initLogger, logger } = await import('./app/logger.js');
 const { printAuthHelp, printHelp, printServerHelp } = await import('./app/terminal.js');
 
 const mode = args._[0] === 'server' ? 'server' : 'cli';
 initConfig(mode);
 initLogger(getLogConfig());
+if (isUsingConfigDefaults()) logger.info(`No config.yaml found at ${getConfigPath()}, using defaults.`);
 
 // Handle --help for main command and subcommands
 if (args['--help'] || args._.includes('--help') || args._.includes('-h')) {
