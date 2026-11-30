@@ -126,6 +126,7 @@ server:
     - "lumo"
     - "lumo-lite"
     - "lumo-max"
+    - "apertus-15"
 
   # Thinking / reasoning mode (Lumo 2.0).
   reasoning:
