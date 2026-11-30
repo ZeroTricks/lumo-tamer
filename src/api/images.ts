@@ -237,9 +237,9 @@ function decodeImageReference(ref: ImageReference, ordinal: number): ImageInput 
  * Returns an empty array for string content or content without images.
  * Throws ImageInputError for disabled image input or invalid images.
  *
- * @param counter - Request-wide counter shared by all messages of one request
+ * @param imageCounter - Request-wide counter shared by all messages of one request
  */
-export function extractImages(content: unknown, counter: ImageCounter = createImageCounter()): ImageInput[] {
+export function extractImages(content: unknown, imageCounter: ImageCounter = createImageCounter()): ImageInput[] {
   if (!Array.isArray(content)) return [];
   const refs: ImageReference[] = [];
   for (const part of content) {
@@ -255,7 +255,7 @@ export function extractImages(content: unknown, counter: ImageCounter = createIm
     );
   }
 
-  return refs.map((ref) => decodeImageReference(ref, counter.next++));
+  return refs.map((ref) => decodeImageReference(ref, imageCounter.next++));
 }
 
 // ── Remote URLs ──────────────────────────────────────────────────────
