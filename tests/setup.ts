@@ -5,8 +5,18 @@
  * (most of src/) can be imported without errors.
  */
 
+import { vi } from 'vitest';
+
 // Polyfill ES2024 Uint8Array.fromBase64/toBase64 (native in Node.js 25+)
 import '../src/shims/uint8array-base64-polyfill.js';
+
+// Tests must see config.defaults.yaml only. loadConfigYaml() otherwise reads
+// the real, developer-local config.yaml, letting machine-specific overrides
+// leak into test results.
+vi.mock('../src/app/config-file.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/app/config-file.js')>()),
+  loadConfigYaml: () => ({}),
+}));
 
 import { initConfig } from '../src/app/config.js';
 import { initLogger } from '../src/app/logger.js';
