@@ -5,12 +5,18 @@
 import { describe, it, expect } from 'vitest';
 import {
     hashMessage,
+    semanticIdOf,
     findNewMessages,
     isValidContinuation,
     detectBranching,
     type MessageForStore,
 } from '../../src/conversations/deduplication.js';
 import type { Message } from '../../src/conversations/types.js';
+import type { ImageInput } from '../../src/lumo-client/types.js';
+
+function testImage(data: string): ImageInput {
+    return { encrypted: false, image_id: `img-${data}`, data };
+}
 
 function createStoredMessage(
     role: string,
@@ -47,6 +53,24 @@ describe('hashMessage', () => {
         const hash1 = hashMessage('user', 'Hello');
         const hash2 = hashMessage('assistant', 'Hello');
         expect(hash1).not.toBe(hash2);
+    });
+
+    it('should produce different hashes for different images with identical content/placeholder', () => {
+        const hash1 = hashMessage('user', '[Image: image-1.jpg]', [testImage('aaaa')]);
+        const hash2 = hashMessage('user', '[Image: image-1.jpg]', [testImage('bbbb')]);
+        expect(hash1).not.toBe(hash2);
+    });
+
+    it('should produce the same hash for the same images', () => {
+        const hash1 = hashMessage('user', '[Image: image-1.jpg]', [testImage('aaaa')]);
+        const hash2 = hashMessage('user', '[Image: image-1.jpg]', [testImage('aaaa')]);
+        expect(hash1).toBe(hash2);
+    });
+
+    it('should not be affected by an empty images array', () => {
+        const hash1 = hashMessage('user', 'Hello');
+        const hash2 = hashMessage('user', 'Hello', []);
+        expect(hash1).toBe(hash2);
     });
 });
 
@@ -106,6 +130,49 @@ describe('findNewMessages', () => {
         expect(result).toHaveLength(2);
         expect(result[0].content).toBe('Question 1');
         expect(result[1].content).toBe('Answer 1');
+    });
+});
+
+describe('image content in dedup hashing', () => {
+    it('should not treat a different image as already stored just because it shares a placeholder', () => {
+        // Turn 1: an image-only message, ordinal 1 in its own request.
+        const firstImage = [testImage('first-image-bytes')];
+        const storedSemanticId = hashMessage('user', '[Image: image-1.jpg]', firstImage).slice(0, 16);
+        const stored: Message[] = [
+            createStoredMessage('user', '[Image: image-1.jpg]', 0, storedSemanticId),
+            createStoredMessage('assistant', 'Nice photo!', 1),
+        ];
+
+        // A later, unrelated turn sends a *different* image that also lands on
+        // ordinal 1 in its own request, producing the same placeholder text.
+        const secondImage = [testImage('second-image-bytes')];
+        const incoming: MessageForStore[] = [
+            { role: 'user', content: '[Image: image-1.jpg]', images: firstImage },
+            { role: 'assistant', content: 'Nice photo!' },
+            { role: 'user', content: '[Image: image-1.jpg]', images: secondImage },
+        ];
+
+        const result = findNewMessages(incoming, stored);
+        expect(result).toHaveLength(1);
+        expect(result[0].images).toBe(secondImage);
+    });
+
+    it('should detect divergence when the image at a stored position changes', () => {
+        const originalImage = [testImage('original-bytes')];
+        const storedSemanticId = hashMessage('user', '[Image: image-1.jpg]', originalImage).slice(0, 16);
+        const stored: Message[] = [
+            createStoredMessage('user', '[Image: image-1.jpg]', 0, storedSemanticId),
+        ];
+
+        const changedImage = [testImage('changed-bytes')];
+        const incoming: MessageForStore[] = [
+            { role: 'user', content: '[Image: image-1.jpg]', images: changedImage },
+        ];
+
+        expect(semanticIdOf(incoming[0])).not.toBe(storedSemanticId);
+
+        const result = isValidContinuation(incoming, stored);
+        expect(result.valid).toBe(false);
     });
 });
 
