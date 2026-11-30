@@ -6,6 +6,18 @@
 
 import type { OpenAITool } from '../types.js';
 
+// ── Name extraction ──────────────────────────────────────────────────
+
+/**
+ * Extract a tool's name, handling both the nested OpenAI format
+ * ({ function: { name } }) and the flat format ({ name }, e.g. Home Assistant).
+ */
+export function getToolName(tool: unknown): string | undefined {
+  if (!tool || typeof tool !== 'object') return undefined;
+  const t = tool as { function?: { name?: string }; name?: string };
+  return t.function?.name ?? t.name;
+}
+
 // ── Prefix helpers ───────────────────────────────────────────────────
 
 /**

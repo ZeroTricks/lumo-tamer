@@ -438,6 +438,102 @@ describe('/v1/responses', () => {
     });
   });
 
+  describe('reserved tool name validation', () => {
+    let ts: TestServer;
+
+    beforeAll(async () => {
+      ts = await createTestServer('success');
+      (getCustomToolsConfig() as any).enabled = true;
+    });
+    afterAll(async () => {
+      (getCustomToolsConfig() as any).enabled = false;
+      (getCustomToolsConfig() as any).prefix = 'user:';
+      await ts.close();
+    });
+
+    it('rejects a nested-shape tool named after a reserved native tool (no prefix)', async () => {
+      (getCustomToolsConfig() as any).prefix = '';
+      const res = await postResponses(ts, {
+        input: 'Hello',
+        stream: false,
+        tools: [{ type: 'function', function: { name: 'web_search', parameters: {} } }],
+      });
+
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error.type).toBe('invalid_request_error');
+      expect(body.error.param).toBe('tools');
+      expect(body.error.code).toBe('reserved_tool_name');
+      expect(body.error.message).toContain('Set a non-empty customTools.prefix');
+    });
+
+    it('rejects a flat-shape (Home Assistant) tool named after a reserved native tool', async () => {
+      (getCustomToolsConfig() as any).prefix = '';
+      const res = await postResponses(ts, {
+        input: 'Hello',
+        stream: false,
+        tools: [{ type: 'function', name: 'proton_info', parameters: {} }],
+      });
+
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error.code).toBe('reserved_tool_name');
+    });
+
+    it('allows a raw name matching a reserved tool once a non-empty prefix is configured', async () => {
+      (getCustomToolsConfig() as any).prefix = 'user:';
+      const res = await postResponses(ts, {
+        input: 'Hello',
+        stream: false,
+        tools: [{ type: 'function', function: { name: 'web_search', parameters: {} } }],
+      });
+
+      expect(res.status).toBe(200);
+    });
+
+    it('rejects when prefix concatenation reconstructs a reserved name', async () => {
+      (getCustomToolsConfig() as any).prefix = 'web_';
+      const res = await postResponses(ts, {
+        input: 'Hello',
+        stream: false,
+        tools: [{ type: 'function', function: { name: 'search', parameters: {} } }],
+      });
+
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error.code).toBe('reserved_tool_name');
+      // A non-empty prefix is already configured here, so the suggestion to set one is pointless.
+      expect(body.error.message).not.toContain('Set a non-empty customTools.prefix');
+    });
+
+    it('allows a non-colliding custom tool name', async () => {
+      (getCustomToolsConfig() as any).prefix = 'user:';
+      const res = await postResponses(ts, {
+        input: 'Hello',
+        stream: false,
+        tools: [{ type: 'function', function: { name: 'get_weather_details', parameters: {} } }],
+      });
+
+      expect(res.status).toBe(200);
+    });
+
+    it('does not reject reserved names when custom tools are disabled', async () => {
+      (getCustomToolsConfig() as any).enabled = false;
+      (getCustomToolsConfig() as any).prefix = '';
+      try {
+        const res = await postResponses(ts, {
+          input: 'Hello',
+          stream: false,
+          tools: [{ type: 'function', function: { name: 'web_search', parameters: {} } }],
+        });
+
+        expect(res.status).toBe(200);
+      } finally {
+        (getCustomToolsConfig() as any).enabled = true;
+      }
+    });
+  });
+
   describe('error scenarios', () => {
     it('error scenario returns response with error', async () => {
       const ts = await createTestServer('error');

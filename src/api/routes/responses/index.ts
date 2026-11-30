@@ -8,6 +8,7 @@ import { getConversationsConfig, getServerInstructionsConfig, getServerConfig } 
 import { isModelAllowed, normalizeModelId, isValidReasoningEffort } from '../../../lumo-client/model-tier.js';
 import { getMetrics } from '../../../app/metrics.js';
 import { trackCustomToolCompletion } from '../../tools/call-id.js';
+import { validateReservedToolNames } from '../shared.js';
 import { sendInvalidRequest, sendServerError } from '../../error-handler.js';
 import { deterministicUUID } from '../../../app/id-generator.js';
 import { ImageInputError, resolveRemoteImageUrls } from '../../images.js';
@@ -117,6 +118,11 @@ export function createResponsesRouter(deps: EndpointDependencies): Router {
           'reasoning.effort',
           'invalid_reasoning_effort',
         );
+      }
+
+      const reservedToolNameError = validateReservedToolNames(request.tools);
+      if (reservedToolNameError) {
+        return sendInvalidRequest(res, reservedToolNameError, 'tools', 'reserved_tool_name');
       }
 
       // ===== STEP 3: Convert input to turns =====
