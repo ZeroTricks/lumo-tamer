@@ -14,7 +14,7 @@ This project creates an OpenAI-compatible API on top of Proton's conversation ag
 **Core**:
 - **LumoClient** (`src/lumo-client/client.ts`): Bridge to Proton. Handles U2L encryption, SSE streaming, native tool call detection (web_search, weather, etc.), bounces misrouted custom tools. Image turns (markers, limits) in `images.ts`, wire body in `v2-body.ts`.
 - **ConversationStore** (`src/conversations/store.ts`): In-memory LRU cache. Message deduplication, turn conversion, dirty-flagging for sync.
-- **Auth** (`src/auth/`): Three methods (login/Go SRP, login-captcha, browser token extraction). `AuthManager` handles auto-refresh + 401 retries.
+- **Auth** (`src/auth/`): Four methods (session-fork, login/Go SRP, login-captcha, browser token extraction). `AuthManager` handles auto-refresh + 401 retries.
 - **Sync** (`src/conversations/sync/`, `encryption/`): Optional Proton-native storage. KeyManager for user keys, SyncService for push/pull.
 
 **Proton integration** (see `docs/upstream.md`):

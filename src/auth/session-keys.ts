@@ -24,6 +24,55 @@ function stringToBytes(str: string): Uint8Array<ArrayBuffer> {
 }
 
 /**
+ * Decrypt a base64 AES-GCM fork payload for a given ForkPayloadVersion, matching
+ * WebClients' getForkDecryptedBlobData: version 3 uses the standard 12-byte IV with
+ * additional data bound to "fork"; versions 1/2 use the legacy 16-byte IV, with
+ * "fork" additional data only for version 2 (version 1 uses none).
+ */
+async function decryptForkBlob<T>(key: Uint8Array<ArrayBuffer>, blob: string, payloadVersion: 1 | 2 | 3): Promise<T> {
+    const cryptoKey = await importKey(key);
+    const blobBytes = base64ToBytes(blob);
+    const with16ByteIV = payloadVersion !== 3;
+    const additionalData = payloadVersion === 1 ? undefined : stringToBytes('fork');
+    const decryptedBytes = await decryptData(cryptoKey, blobBytes, additionalData, with16ByteIV);
+    const decryptedJson = new TextDecoder().decode(decryptedBytes);
+    return JSON.parse(decryptedJson) as T;
+}
+
+/**
+ * Decrypt a session-fork payload.
+ *
+ * The two ways to complete a session-fork sign-in deposit the payload in different
+ * encrypted formats: signing in via the printed URL requests payload version 3
+ * explicitly, but scanning the QR with Proton's own "sign in with another device"
+ * feature has no URL/query string to request a version with, and WebClients hardcodes
+ * that path to version 1 (see session-fork/url.ts's buildAnotherDeviceQrPayload).
+ * The pulled fork response carries no version field, so this tries versions in the
+ * order we expect to actually see them rather than guessing from context.
+ *
+ * @param payload - Base64 `Payload` field from a pulled fork
+ * @param key - The symmetric key generated for this fork (see session-fork/authenticate.ts)
+ */
+export async function decryptForkPayload(payload: string, key: Uint8Array<ArrayBuffer>): Promise<{ keyPassword: string }> {
+    let lastError: unknown;
+
+    for (const payloadVersion of [3, 1, 2] as const) {
+        try {
+            const decrypted = await decryptForkBlob<{ keyPassword?: string }>(key, payload, payloadVersion);
+            if (decrypted.keyPassword) {
+                return { keyPassword: decrypted.keyPassword };
+            }
+            lastError = new Error('Decrypted fork payload missing keyPassword');
+        } catch (error) {
+            lastError = error;
+        }
+    }
+
+    logger.error({ error: lastError }, 'Failed to decrypt fork payload');
+    throw lastError instanceof Error ? lastError : new Error('Failed to decrypt fork payload');
+}
+
+/**
  * Decrypt the persisted session blob using the ClientKey
  *
  * The blob contains the encrypted mailbox password (keyPassword) which

@@ -1,11 +1,12 @@
 # Authentication configuration
 auth:
+  # - session-fork: sign in via account.proton.me in your browser (recommended, no browser needed afterwards)
   # - login: enter Proton credentials via go-proton-api
   # - browser: token extraction via browser
   # - login-captcha: like login, but can also solve a CAPTCHA via a local browser page, among other features. Uses Arsylk's proton-auth CLI
   # https://github.com/Arsylk/proton-auth
   # See docs/authentication.md
-  method: "login"
+  method: "session-fork"
 
   # Encrypted vault for secure token storage (AES-256-GCM)
   # Key is stored in OS keychain (desktop) or Docker secret (containers)
@@ -53,6 +54,26 @@ auth:
     # Extra flags passed through to the binary as-is (e.g. ["-proxy", "socks5://host:1080"])
     # See https://github.com/Arsylk/proton-auth#readme for available flags
     extraArgs: []
+
+  # Session-fork-specific config (only used when method: session-fork)
+  # Signs in via account.proton.me's session-fork SSO mechanism: no running browser needed
+  # afterwards, and no inbound network reachability required (works headless/over SSH).
+  sessionFork:
+    # How often to poll for the deposited session while waiting for login to complete.
+    pollIntervalSeconds: 10
+    # Give up after this many polls (10s * 60 = 10 minutes), matching Proton's own Pass CLI.
+    maxPollAttempts: 60
+    # Give up after this many consecutive network/transport errors while polling.
+    maxConsecutiveFailures: 3
+    # Client ID requested for the forked session. Must carry Lumo's app scope
+    # (needed for /api/lumo/v1/masterkeys). If account.proton.me rejects this value,
+    # try one of the desktop client IDs instead, e.g. "linux-lumo".
+    childClientID: "web-lumo"
+    # Also show a QR code for Proton's own "sign in with another device" feature
+    # (inside the Proton Mail/Calendar/etc app: "Trouble signing in?" -> "Sign in with
+    # QR code"), letting you approve from an already-signed-in phone with no typing.
+    # Not meant for a generic camera/QR app - it's not a URL.
+    showQrCode: true
 
 # Test/development configuration
 test:

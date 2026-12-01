@@ -4,7 +4,7 @@
 
 import type { ProtonApi, CachedUserKey, CachedMasterKey } from '../lumo-client/types.js';
 
-export type AuthMethod = 'login' | 'browser' | 'login-captcha';
+export type AuthMethod = 'login' | 'browser' | 'login-captcha' | 'session-fork';
 
 /**
  * JSON result printed by the proton-auth Go binaries (login and login-captcha).
@@ -121,7 +121,7 @@ export interface IAuthProvider {
 
     /**
      * Whether sync to Proton servers is supported.
-     * Only browser auth has the lumo scope needed for spaces API.
+     * Only browser and session-fork auth have the lumo scope needed for spaces API.
      */
     supportsFullApi(): boolean;
 

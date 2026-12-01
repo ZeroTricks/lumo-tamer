@@ -278,10 +278,10 @@ export class AuthProvider implements IAuthProvider {
 
     /**
      * Check if full API access is supported. (lumo/v1/ endpoints)
-     * Only browser auth has the lumo scope needed
+     * Only browser and session-fork auth have the lumo scope needed
      */
     supportsFullApi(): boolean {
-        return this.method === 'browser';
+        return this.method === 'browser' || this.method === 'session-fork';
     }
 
     /**
@@ -327,11 +327,11 @@ export class AuthProvider implements IAuthProvider {
         }
 
         if (!this.supportsFullApi()) {
-            return 'Conversation sync disabled: requires browser auth. Conversations will NOT sync to Proton. Run "tamer auth browser" to enable.';
+            return 'Conversation sync disabled: requires browser or session-fork auth. Conversations will NOT sync to Proton. Run "tamer auth session-fork" to enable.';
         }
 
         if (!this.tokens.keyPassword) {
-            return 'Conversation sync disabled: no keyPassword. Conversations will NOT sync to Proton. Re-run "tamer auth browser" to enable.';
+            return `Conversation sync disabled: no keyPassword. Conversations will NOT sync to Proton. Re-run "tamer auth ${this.method}" to enable.`;
         }
 
         return null;
