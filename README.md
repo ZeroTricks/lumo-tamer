@@ -76,7 +76,6 @@ Proton's security model doesn't allow for a simple OAuth authentication. Your cr
 Alternatively, you can authenticate via:
 - **browser**: Extract tokens from a Chrome session. Required when you want to sync conversations with Lumo's webclient.
 - **login-captcha**: Same as login, but handles CAPTCHA challenges via a local browser page, using [proton-auth](https://github.com/Arsylk/proton-auth) by Arsylk.
-- **rclone**: Paste tokens from an rclone configuration with proton-drive.
 
 See [docs/authentication.md](docs/authentication.md) for details and troubleshooting.
 

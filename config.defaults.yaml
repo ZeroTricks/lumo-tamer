@@ -4,7 +4,6 @@ auth:
   # - browser: token extraction via browser
   # - login-captcha: like login, but can also solve a CAPTCHA via a local browser page, among other features. Uses Arsylk's proton-auth CLI
   # https://github.com/Arsylk/proton-auth
-  # - rclone: paste rclone config
   # See docs/authentication.md
   method: "login"
 

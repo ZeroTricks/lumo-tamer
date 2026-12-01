@@ -1,7 +1,7 @@
 /**
- * Token Refresh - Shared token refresh logic for SRP and rclone auth methods
+ * Token Refresh - Shared token refresh logic for SRP-based auth methods
  *
- * Both SRP and rclone have refresh tokens that can be used with Proton's
+ * SRP-based methods have refresh tokens that can be used with Proton's
  * /auth/refresh endpoint to obtain new access tokens without re-authentication.
  *
  * Browser auth uses a different cookie-based approach (see BrowserAuthProvider.refresh()).
@@ -22,7 +22,7 @@ interface RefreshResponse {
 /**
  * Refresh tokens using Proton's /auth/refresh endpoint (JSON body approach).
  *
- * Works with SRP and rclone auth methods since both store a refreshToken.
+ * Works with SRP-based auth methods since they store a refreshToken.
  * Browser auth should NOT use this - it has its own cookie-based refresh.
  *
  * @param tokens - Current stored tokens (must include refreshToken)

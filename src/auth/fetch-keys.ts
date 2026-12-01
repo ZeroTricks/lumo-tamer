@@ -2,7 +2,7 @@
  * Fetch user and master keys using an authenticated ProtonApi.
  * Not used at the moment:
  * - Browser provider handles this differently (via browser context).
- * - SRP and Rclone providers cannot use this due to scope limitations
+ * - SRP providers cannot use this due to scope limitations
  *   (no scope 'lumo' for lumo/v1/masterkeys)
  */
 import { logger } from '../app/logger.js';

@@ -4,7 +4,7 @@
 
 import type { ProtonApi, CachedUserKey, CachedMasterKey } from '../lumo-client/types.js';
 
-export type AuthMethod = 'login' | 'browser' | 'rclone' | 'login-captcha';
+export type AuthMethod = 'login' | 'browser' | 'login-captcha';
 
 /**
  * JSON result printed by the proton-auth Go binaries (login and login-captcha).
@@ -21,7 +21,7 @@ export interface SRPAuthResult {
 }
 
 /**
- * Extended auth tokens that include keyPassword (used by rclone import too).
+ * Extended auth tokens that include keyPassword.
  */
 export interface SRPAuthTokens {
     accessToken: string;

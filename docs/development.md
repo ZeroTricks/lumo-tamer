@@ -51,10 +51,10 @@ src/
 │   ├── commands.ts            # Slash commands (/save, /help, /logout, etc.)
 │   └── logger.ts              # Pino logger
 ├── cli/                       # CLI client (interactive mode, file ops, code execution)
-├── auth/                      # Authentication (browser, login, rclone)
+├── auth/                      # Authentication (browser, login, login-captcha)
 │   ├── browser/               # CDP-based browser token extraction
 │   ├── login/                 # Go SRP binary integration
-│   ├── rclone/                # Rclone config parsing
+│   ├── login-captcha/         # Go SRP binary integration with CAPTCHA support
 │   └── vault/                 # Encrypted credential storage
 ├── lumo-client/               # Bridge: connects API/CLI to Proton's Lumo backend
 ├── mock/                      # Mock mode: simulated API responses for development

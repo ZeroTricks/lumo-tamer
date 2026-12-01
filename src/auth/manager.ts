@@ -22,7 +22,7 @@ export interface AuthManagerOptions {
     autoRefresh?: {
         /** Enable scheduled refresh */
         enabled: boolean;
-        /** Refresh interval in hours (default: 20 for browser, provider handles SRP/rclone) */
+        /** Refresh interval in hours (default: 20 for browser, provider handles SRP-based methods) */
         intervalHours?: number;
         /** Enable refresh on 401 errors (default: true) */
         onError?: boolean;

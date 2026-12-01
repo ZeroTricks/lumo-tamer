@@ -23,7 +23,7 @@ Usage:
   tamer --help               Show this help
 
 Commands:
-  auth                       Authenticate to Proton (login, browser, or rclone)
+  auth                       Authenticate to Proton (login, browser, or login-captcha)
   server                     Start OpenAI-compatible API server
 
 Options:
@@ -42,14 +42,14 @@ tamer auth - Authenticate to Proton
 
 Usage:
   tamer auth                 Interactive method selection
-  tamer auth <method>        Use specific method (login, browser, rclone)
+  tamer auth <method>        Use specific method (login, browser, login-captcha)
   tamer auth status          Show current authentication status
   tamer auth --help          Show this help
 
 Methods:
   login                      Enter Proton credentials
   browser                    Extract tokens from logged-in browser session
-  rclone                     Paste rclone config section
+  login-captcha              Like login, but can also solve a CAPTCHA
 
 `);
 }

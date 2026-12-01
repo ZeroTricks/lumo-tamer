@@ -16,7 +16,6 @@ tamer auth
 #   1. login          - Enter Proton credentials (default)
 #   2. browser        - Extract from logged-in browser session
 #   3. login-captcha  - Like login, but can also solve a CAPTCHA
-#   4. rclone         - Paste rclone config section
 ```
 
 After successful authentication, `config.yaml` is updated with your selected method.
@@ -148,7 +147,7 @@ This is a separate, opt-in method from `login`.
 
 ### Why Login-captcha?
 
-- **Handles CAPTCHA itself**: No need to fall back to the browser or rclone methods when Proton asks for a CAPTCHA
+- **Handles CAPTCHA itself**: No need to fall back to the browser method when Proton asks for a CAPTCHA
 - **Two-password accounts**: Automatically prompts for the separate mailbox password when the account needs one; plain `login` has no such prompt and derives the wrong keyPassword for these accounts
 - **Direct keyPassword access**: Same as Login, derives the mailbox password needed for encryption
 
@@ -201,73 +200,23 @@ auth:
 
 ---
 
-## Rclone
-
-Use rclone to log in and copy the tokens from its config file. No conversation sync.
-
-### Why Rclone?
-
-- **No Go toolchain**: Just paste config from existing rclone setup
-- **CAPTCHA bypass**: rclone handles CAPTCHA during `rclone config`
-- **Full keyPassword**: rclone stores the derived mailbox password
-
-### Setup
-
-1. Install rclone
-2. Add a "proton drive" remote named "lumo-tamer" as described here: https://rclone.org/protondrive/. If you hit a CAPTCHA, try logging in to Proton in any regular browser from the same IP first. See [rclone remote setup](https://rclone.org/remote_setup/) for extra ways to login into rclone.
-3. Test if rclone succeeds: `rclone about lumo-tamer:`
-4. Find your rclone config file: `~/.config/rclone/rclone.conf` (Linux/macOS) or `%APPDATA%\rclone\rclone.conf` (Windows)
-5. Copy the tokens under lumo-tamer manually or `grep -A 6 "lumo-tamer" rclone.conf`
-6. Run `tamer auth rclone`.
-7. Paste your rclone config section when prompted.
-
-> **Warning:** This method reuses tokens/keys that are stored insecurely by rclone. Use it as a fallback if the other two methods don't work. If you already use rclone for Proton Drive, add a separate remote for lumo-tamer, as lumo-tamer will refresh tokens and invalidate the ones used by rclone.
-
-### Config Format
-
-Paste the INI section from your rclone config:
-
-```ini
-[lumo-tamer]
-type = protondrive
-client_uid = abc123...
-client_access_token = xyz789...
-client_refresh_token = def456...
-client_salted_key_pass = base64encodedKeyPassword==
-```
-
-### Limitations
-
-- **No conversation sync**: Cannot fetch userKeys/masterKeys due to API scope restrictions
-- **Manual paste**: Must paste config section each time (not auto-read from file)
-
-### Troubleshooting
-
-**"Remote is not a protondrive type"**
-- Ensure you're pasting a protondrive section, not another remote type
-
-**"Missing required fields"**
-- Your rclone config may need refresh: `rclone config reconnect lumo-tamer:`
-
----
-
 ## Comparison
 
-| Feature | Login | Browser | Login-captcha | Rclone |
-|---------|-------|---------|---------------|--------|
-| Conversation sync | No | Yes | No | No |
-| keyPassword | Yes | Yes | Yes | Yes |
-| Token refresh | Automatic | Automatic | Automatic | Automatic |
-| 2FA support | TOTP only | Any | TOTP only | Any (via rclone) |
-| CAPTCHA handling | May fail | Browser handles | Local page in browser | rclone handles |
-| Extra tools needed | Go binary | Browser + CDP | Go binary (3rd-party) | rclone |
+| Feature | Login | Browser | Login-captcha |
+|---------|-------|---------|---------------|
+| Conversation sync | No | Yes | No |
+| keyPassword | Yes | Yes | Yes |
+| Token refresh | Automatic | Automatic | Automatic |
+| 2FA support | TOTP only | Any | TOTP only |
+| CAPTCHA handling | May fail | Browser handles | Local page in browser |
+| Extra tools needed | Go binary | Browser + CDP | Go binary (3rd-party) |
 
 ### Conversation Sync
 
 Only **browser** auth supports conversation sync because:
 - Browser tokens have full API scope (including `/lumo/*` endpoints)
 - Browser extraction caches `userKeys` and `masterKeys` which bypass scope checks
-- Login, login-captcha, and rclone tokens lack the `lumo` scope needed for the spaces API
+- Login and login-captcha tokens lack the `lumo` scope needed for the spaces API
 
 ---
 
@@ -298,7 +247,7 @@ All methods store a `refreshToken` and use Proton's `/auth/refresh` endpoint:
 
 When token refresh fails, make sure that:
 - Your browser/lumo tabs used for the `browser` auth method are closed after extraction.
-- You don't reuse the same tokens (from `browser` or `rclone`) across different machines.
+- You don't reuse the same tokens (from `browser`) across different machines.
 
 ---
 

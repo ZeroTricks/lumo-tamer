@@ -24,7 +24,7 @@ export class BrowserAuthProvider extends AuthProvider {
     /**
      * Browser-specific token refresh using cookie-based approach.
      *
-     * Unlike SRP/rclone which use JSON body, browser auth must send the refresh
+     * Unlike SRP-based methods which use JSON body, browser auth must send the refresh
      * token as a cookie and parse new tokens from Set-Cookie response headers.
      */
     override async refresh(): Promise<void> {
