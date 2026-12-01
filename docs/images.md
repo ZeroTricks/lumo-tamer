@@ -90,7 +90,7 @@ server:
 
 With `allowRemoteUrls: true`, `http(s)` image URLs in user messages and tool outputs are downloaded by lumo-tamer (at most `maxImagesPerRequest` per request across both, concurrently, 15s timeout each, `maxImageSize` cap, redirects followed) and sent on as data URLs. This lets any client holding the API key make lumo-tamer fetch arbitrary URLs, including hosts on your local network, so it is off by default.
 
-The download cap is separate from the context limit above: a request with more remote URLs than `maxImagesPerRequest` is rejected with `too_many_images` before anything is fetched. Data-URL images never trigger this code.
+The download cap is separate from the context limit above: a request with more remote URLs than `maxImagesPerRequest` is rejected with `too_many_images` before anything is fetched. Data-URL images never trigger this code and don't count toward it either: this cap bounds how many URLs lumo-tamer fetches server-side, not the context image budget above, and inline images cost no fetch.
 
 ### describe_image tool
 
