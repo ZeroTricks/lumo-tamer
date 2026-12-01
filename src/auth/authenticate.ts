@@ -2,13 +2,15 @@
  * Authentication module for lumo-tamer
  *
  * Usage (via CLI):
- *   tamer auth              - Interactive authentication
- *   tamer auth login         - Use login method directly
- *   tamer auth browser       - Use browser method directly
- *   tamer auth login-captcha - Use login method with CAPTCHA support directly
- *   tamer auth status        - Show current auth status
+ *   tamer auth                - Interactive authentication
+ *   tamer auth session-fork    - Sign in via account.proton.me in your browser (recommended)
+ *   tamer auth login           - Use login method directly
+ *   tamer auth browser         - Use browser method directly
+ *   tamer auth login-captcha   - Use login method with CAPTCHA support directly
+ *   tamer auth status          - Show current auth status
  *
  * Prompts for auth method (with config value as default) and runs extraction:
+ * - session-fork: Sign in via Proton's session-fork SSO mechanism, then poll for the result
  * - login: Run interactive SRP authentication (requires Go binary)
  * - browser: Extract tokens from browser session via CDP
  * - login-captcha: Like login, but can also solve a CAPTCHA via a local browser page
@@ -22,14 +24,15 @@ import { logger } from '../app/logger.js';
 import { runBrowserAuthentication } from './browser/authenticate.js';
 import { runLoginAuthentication } from './login/authenticate.js';
 import { runLoginCaptchaAuthentication } from './login-captcha/authenticate.js';
+import { runSessionForkAuthentication } from './session-fork/authenticate.js';
 import { AuthProvider } from './providers/index.js';
 import { printStatus, printSummary, runStatus } from './status.js';
 import { updateAuthConfig } from './update-config.js';
 import type { AuthMethod } from './types.js';
 import { print } from '../app/terminal.js';
 
-const numToMethod: Record<string, AuthMethod> = { '1': 'login', '2': 'browser', '3': 'login-captcha' };
-const methodToNum: Record<AuthMethod, string> = { login: '1', browser: '2', 'login-captcha': '3' };
+const numToMethod: Record<string, AuthMethod> = { '1': 'session-fork', '2': 'login', '3': 'browser', '4': 'login-captcha' };
+const methodToNum: Record<AuthMethod, string> = { 'session-fork': '1', login: '2', browser: '3', 'login-captcha': '4' };
 
 /**
  * Prompt user to select authentication method
@@ -38,9 +41,10 @@ async function promptForMethod(defaultMethod: AuthMethod): Promise<AuthMethod> {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 
   print('Select authentication method:');
-  print('  1. login          - Enter Proton credentials (requires Go binary)');
-  print('  2. browser        - Extract from logged-in browser session');
-  print('  3. login-captcha  - Like login, but can also solve a CAPTCHA (requires Go binary)');
+  print('  1. session-fork   - Sign in via account.proton.me in your browser (recommended)');
+  print('  2. login          - Enter Proton credentials (requires Go binary)');
+  print('  3. browser        - Extract from logged-in browser session');
+  print('  4. login-captcha  - Like login, but can also solve a CAPTCHA (requires Go binary)');
   print('');
 
   const defaultNum = methodToNum[defaultMethod] || '1';
@@ -51,7 +55,7 @@ async function promptForMethod(defaultMethod: AuthMethod): Promise<AuthMethod> {
       const input = answer.trim() || defaultNum;
 
       // Try parsing as number first, then as method name
-      const method = numToMethod[input] ?? authMethodSchema.safeParse(input).data ?? 'login';
+      const method = numToMethod[input] ?? authMethodSchema.safeParse(input).data ?? 'session-fork';
       resolve(method);
     });
   });
@@ -118,6 +122,13 @@ export async function runAuthCommand(argv: string[]): Promise<void> {
       case 'login-captcha':
         await runLoginCaptchaAuthentication();
         break;
+      case 'session-fork': {
+        const result = await runSessionForkAuthentication();
+        for (const warning of result.warnings) {
+          logger.warn(warning);
+        }
+        break;
+      }
       default:
         throw new Error(`Unknown auth method: ${method}`);
     }

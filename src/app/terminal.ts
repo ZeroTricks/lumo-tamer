@@ -23,7 +23,7 @@ Usage:
   tamer --help               Show this help
 
 Commands:
-  auth                       Authenticate to Proton (login, browser, or login-captcha)
+  auth                       Authenticate to Proton (session-fork, login, browser, or login-captcha)
   server                     Start OpenAI-compatible API server
 
 Options:

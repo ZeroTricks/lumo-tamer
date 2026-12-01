@@ -13,16 +13,75 @@ Authenticating to Proton is not straightforward: different flows depending on us
 ```bash
 tamer auth
 # Select method:
-#   1. login          - Enter Proton credentials (default)
-#   2. browser        - Extract from logged-in browser session
-#   3. login-captcha  - Like login, but can also solve a CAPTCHA
+#   1. session-fork   - Sign in via account.proton.me in your browser (default)
+#   2. login          - Enter Proton credentials
+#   3. browser        - Extract from logged-in browser session
+#   4. login-captcha  - Like login, but can also solve a CAPTCHA
 ```
 
 After successful authentication, `config.yaml` is updated with your selected method.
 
 ---
 
-## Login (Default)
+## Session-fork (Default)
+
+Sign in to account.proton.me the way you normally would (any 2FA method, security keys, passkeys, SSO), in whatever browser you like - on this machine or any other, e.g. your phone. `lumo-tamer` never sees your password: it reserves a "session fork" (the same SSO mechanism Proton uses internally to hand a session between Mail, Calendar, Drive, Pass, and Lumo), prints a sign-in URL and a QR code, and polls Proton's servers until you've signed in. No running browser or inbound network access is needed on the machine running `lumo-tamer`, so this works headless and over SSH without any port forwarding.
+
+Two ways to complete it, both leading to the same sign-in:
+- **Open the printed URL** in any browser, on any device, and sign in there with your usual credentials/2FA.
+- **Scan the QR code from within a Proton app** you're already signed into on your phone (Proton Mail/Calendar/etc: "Trouble signing in?" -> "Sign in with QR code") to approve instantly, no typing anything. This QR is *not* a URL - don't scan it with a regular camera/QR app, it'll show "Invalid format" there.
+
+This is the only method besides `browser` that supports full conversation sync.
+
+### Why Session-fork?
+
+- **Any login method**: 2FA, security keys, passkeys, SSO - whatever your account normally uses, handled entirely by account.proton.me
+- **No browser needed on this machine**: just polls an API endpoint; sign in from any device
+- **Full conversation sync**: fetches `userKeys`/`masterKeys` directly, same as `browser`, but via plain API calls instead of browser scraping
+- **SSH/headless friendly**: print-a-URL-and-poll needs no callback, deep link, or port forwarding
+
+### Setup
+
+1. Run `tamer auth session-fork` (or just `tamer auth`, since it's the default).
+2. Either open the printed URL in a browser and sign in, or scan the QR code from within an already-signed-in Proton app on your phone (see above).
+3. `lumo-tamer` polls automatically and continues once you're signed in (up to 10 minutes by default).
+
+### Config
+
+```yaml
+auth:
+  method: session-fork
+  sessionFork:
+    pollIntervalSeconds: 10
+    maxPollAttempts: 60
+    maxConsecutiveFailures: 3
+    # Must carry Lumo's app scope. If account.proton.me rejects this value,
+    # try a desktop client ID instead, e.g. "linux-lumo".
+    childClientID: "web-lumo"
+    # QR code for Proton's own "sign in with another device" feature (see above).
+    showQrCode: true
+```
+
+### Limitations
+
+- **Proprietary, undocumented protocol**: this is Proton's internal session-fork mechanism, reverse-engineered from Proton's open-source clients (WebClients, the Pass CLI, lumo-desktop) rather than a documented public API - it could change without notice.
+- **10-minute window**: if you don't finish signing in within `pollIntervalSeconds * maxPollAttempts`, the command times out and you need to re-run it.
+
+Confirmed working end-to-end (2026-12-01): the default `childClientID:
+"web-lumo"` comes back with `lumo` in the fork's `Scopes`, and
+`userKeys`/`masterKeys` fetch successfully, enabling full conversation sync.
+
+### Troubleshooting
+
+**"Could not fetch encryption keys" warning after signing in**
+- The `childClientID` didn't carry Lumo's app scope. Try `auth.sessionFork.childClientID: "linux-lumo"` (or `"macos-lumo"`/`"windows-lumo"`) instead of the default `"web-lumo"`, then re-run `tamer auth session-fork`.
+
+**Sign-in times out**
+- You have `maxPollAttempts * pollIntervalSeconds` seconds (10 minutes by default) to finish signing in after the URL is printed. Re-run the command if you need more time, or raise `maxPollAttempts`.
+
+---
+
+## Login
 
 A secure and lightweight option where you provide your credentials. Requires Go. No support for CAPTCHA or conversation sync.
 
@@ -72,7 +131,7 @@ auth:
 **"Authentication failed"**
 - Verify username/password
 - Check if 2FA is enabled (will prompt for TOTP)
-- Try browser method as fallback
+- Try `session-fork` or `browser` method as fallback
 
 ---
 
@@ -196,26 +255,26 @@ auth:
 **"Authentication failed"**
 - Verify username/password
 - Check if 2FA is enabled (will prompt for TOTP)
-- Try the `login` or browser method as fallback
+- Try the `session-fork`, `login`, or `browser` method as fallback
 
 ---
 
 ## Comparison
 
-| Feature | Login | Browser | Login-captcha |
-|---------|-------|---------|---------------|
-| Conversation sync | No | Yes | No |
-| keyPassword | Yes | Yes | Yes |
-| Token refresh | Automatic | Automatic | Automatic |
-| 2FA support | TOTP only | Any | TOTP only |
-| CAPTCHA handling | May fail | Browser handles | Local page in browser |
-| Extra tools needed | Go binary | Browser + CDP | Go binary (3rd-party) |
+| Feature | Session-fork | Login | Browser | Login-captcha |
+|---------|--------------|-------|---------|----------------|
+| Conversation sync | Yes | No | Yes | No |
+| keyPassword | Yes | Yes | Yes | Yes |
+| Token refresh | Automatic | Automatic | Automatic | Automatic |
+| 2FA support | Any | TOTP only | Any | TOTP only |
+| CAPTCHA handling | Browser handles | May fail | Browser handles | Local page in browser |
+| Extra tools needed | None | Go binary | Browser + CDP | Go binary (3rd-party) |
 
 ### Conversation Sync
 
-Only **browser** auth supports conversation sync because:
-- Browser tokens have full API scope (including `/lumo/*` endpoints)
-- Browser extraction caches `userKeys` and `masterKeys` which bypass scope checks
+Only **session-fork** and **browser** auth support conversation sync because:
+- Their tokens have full API scope (including `/lumo/*` endpoints)
+- Both cache `userKeys` and `masterKeys` which bypass scope checks
 - Login and login-captcha tokens lack the `lumo` scope needed for the spaces API
 
 ---

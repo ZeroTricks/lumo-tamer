@@ -114,7 +114,7 @@ const localActionsConfigSchema = z.object({
   executors: z.record(z.string(), z.array(z.string())),
 });
 
-export const authMethodSchema = z.enum(['login', 'browser', 'login-captcha']);
+export const authMethodSchema = z.enum(['login', 'browser', 'login-captcha', 'session-fork']);
 
 const authConfigSchema = z.object({
   method: authMethodSchema,
@@ -143,6 +143,13 @@ const authConfigSchema = z.object({
     binaryPath: z.string(),
     captchaAutoOpen: z.boolean(),
     extraArgs: z.array(z.string()),
+  }),
+  sessionFork: z.object({
+    pollIntervalSeconds: z.number().min(1),
+    maxPollAttempts: z.number().min(1),
+    maxConsecutiveFailures: z.number().min(1),
+    childClientID: z.string(),
+    showQrCode: z.boolean(),
   }),
 });
 
