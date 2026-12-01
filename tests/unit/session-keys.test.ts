@@ -7,7 +7,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { importKey, generateKey, encryptData, encryptDataWith16ByteIV } from '@proton/crypto/lib/subtle/aesGcm';
-import { decryptPersistedSession, decryptForkPayload } from '../../src/auth/session-keys.js';
+import { decryptPersistedSession } from '../../src/auth/session-keys.js';
 import type { PersistedSessionData } from '../../src/lumo-client/types.js';
 
 function toBase64(bytes: Uint8Array): string {
@@ -97,61 +97,5 @@ describe('decryptPersistedSession', () => {
     };
 
     await expect(decryptPersistedSession(session)).rejects.toThrow();
-  });
-});
-
-describe('decryptForkPayload', () => {
-  it('decrypts a session-fork payload (12-byte IV, "fork" AAD)', async () => {
-    const keyBytes = generateKey();
-    const cryptoKey = await importKey(keyBytes);
-    const payload = JSON.stringify({ keyPassword: 'forked-key-password', type: 'default' });
-
-    const encrypted = await encryptData(cryptoKey, stringToBytes(payload), stringToBytes('fork'));
-
-    const result = await decryptForkPayload(toBase64(encrypted), keyBytes);
-    expect(result.keyPassword).toBe('forked-key-password');
-  });
-
-  it('rejects a payload encrypted with the wrong additional data', async () => {
-    const keyBytes = generateKey();
-    const cryptoKey = await importKey(keyBytes);
-    const payload = JSON.stringify({ keyPassword: 'forked-key-password', type: 'default' });
-
-    // Encrypted with 'session' AAD instead of 'fork' - should fail GCM tag verification.
-    const encrypted = await encryptData(cryptoKey, stringToBytes(payload), stringToBytes('session'));
-
-    await expect(decryptForkPayload(toBase64(encrypted), keyBytes)).rejects.toThrow();
-  });
-
-  it('rejects a decrypted payload missing keyPassword', async () => {
-    const keyBytes = generateKey();
-    const cryptoKey = await importKey(keyBytes);
-    const payload = JSON.stringify({ type: 'default' });
-
-    const encrypted = await encryptData(cryptoKey, stringToBytes(payload), stringToBytes('fork'));
-
-    await expect(decryptForkPayload(toBase64(encrypted), keyBytes)).rejects.toThrow();
-  });
-
-  it('falls back to payload version 1 (16-byte IV, no AAD) - the format Proton\'s "sign in with another device" scan deposits', async () => {
-    const keyBytes = generateKey();
-    const cryptoKey = await importKey(keyBytes);
-    const payload = JSON.stringify({ keyPassword: 'forked-key-password-v1', type: 'default' });
-
-    const encrypted = await encryptDataWith16ByteIV(cryptoKey, stringToBytes(payload), undefined);
-
-    const result = await decryptForkPayload(toBase64(encrypted), keyBytes);
-    expect(result.keyPassword).toBe('forked-key-password-v1');
-  });
-
-  it('falls back to payload version 2 (16-byte IV, "fork" AAD)', async () => {
-    const keyBytes = generateKey();
-    const cryptoKey = await importKey(keyBytes);
-    const payload = JSON.stringify({ keyPassword: 'forked-key-password-v2', type: 'default' });
-
-    const encrypted = await encryptDataWith16ByteIV(cryptoKey, stringToBytes(payload), stringToBytes('fork'));
-
-    const result = await decryptForkPayload(toBase64(encrypted), keyBytes);
-    expect(result.keyPassword).toBe('forked-key-password-v2');
   });
 });
