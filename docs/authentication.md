@@ -29,7 +29,7 @@ Sign in to account.proton.me the way you normally would (any 2FA method, securit
 
 Two ways to complete it, both leading to the same sign-in:
 - **Open the printed URL** in any browser, on any device, and sign in there with your usual credentials/2FA.
-- **Scan the QR code from within a Proton app** you're already signed into on your phone (Proton Mail/Calendar/etc: "Trouble signing in?" -> "Sign in with QR code") to approve instantly, no typing anything. This QR is *not* a URL - don't scan it with a regular camera/QR app, it'll show "Invalid format" there.
+- **Scan the QR code from within a Proton app** you're already signed into on your phone (Proton Mail > "Settings" > "Sign in on another device") to approve instantly, no typing anything. This QR is *not* a URL - don't scan it with a regular camera/QR app, it'll show "Invalid format" there.
 
 This is the only method besides `browser` that supports full conversation sync.
 

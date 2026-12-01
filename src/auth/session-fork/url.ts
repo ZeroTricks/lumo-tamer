@@ -103,10 +103,11 @@ export function buildLoginUrl({ accountUrl, userCode, key, childClientID }: Buil
 
 /**
  * Build the raw QR payload for Proton's "sign in with another device" scanner
- * (the one built into Proton Mail/Calendar/etc's own sign-in screen, under
- * "Trouble signing in?" -> "Sign in with QR code") - NOT a generic camera/QR app,
- * which would just try to open this as a URL and fail. Points at the same reserved
- * fork as buildLoginUrl, so either path completes the same sign-in.
+ * Proton Mail on mobile > "Settings" > "Sign in on
+ * another device" - reached from an already-signed-in app, since that app is the
+ * one approving the new device) - NOT a generic camera/QR app, which would just
+ * try to open this as a URL and fail. Points at the same reserved fork as
+ * buildLoginUrl, so either path completes the same sign-in.
  *
  * Unlike buildLoginUrl, there is no `pv` to request here (no URL, no query string),
  * so the Proton app may deposit the payload in a different encrypted format (see
