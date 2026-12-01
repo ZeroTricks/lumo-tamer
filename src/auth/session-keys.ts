@@ -55,15 +55,14 @@ export async function decryptPersistedSession(
             payloadVersion: session.payloadVersion,
         }, 'Blob decoded');
 
-        // Prepare additional data based on payload version
-        // Version 2 uses 'session' as additional data for AEAD
+        // Versions 1/2 use a non-standard 16-byte IV; version 3 uses the
+        // standard 12-byte IV. Versions 2 and 3 bind the ciphertext to the
+        // 'session' additional data; version 1 uses none.
+        const with16ByteIV = session.payloadVersion !== 3;
         let additionalData: Uint8Array<ArrayBuffer> | undefined;
-        if (session.payloadVersion === 2) {
+        if (session.payloadVersion === 2 || session.payloadVersion === 3) {
             additionalData = stringToBytes('session');
         }
-
-        // Session blobs use 16-byte IV (non-standard, legacy Proton format)
-        const with16ByteIV = true;
 
         // Try decryption with and without additional data if version 1 fails
         let decryptedBytes: Uint8Array;
