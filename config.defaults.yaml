@@ -70,8 +70,8 @@ auth:
     # try one of the desktop client IDs instead, e.g. "linux-lumo".
     childClientID: "web-lumo"
     # Also show a QR code for Proton's own "sign in with another device" feature
-    # (inside the Proton Mail/Calendar/etc app: "Trouble signing in?" -> "Sign in with
-    # QR code"), letting you approve from an already-signed-in phone with no typing.
+    # (inside the Proton Mail app: "Settings" > "Sign in on another
+    # device"), letting you approve from an already-signed-in phone with no typing.
     # Not meant for a generic camera/QR app - it's not a URL.
     showQrCode: true
 
