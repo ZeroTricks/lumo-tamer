@@ -90,7 +90,7 @@ export class Application {
     this.lumoClient = new LumoClient(this.protonApi);
 
     // Install fetch adapter for upstream LumoApi
-    // fullApiSupported is false for login/rclone auth (no lumo scope)
+    // fullApiSupported is false for login/login-captcha auth (no lumo scope)
     const fullApiSupported = this.authProvider.supportsFullApi();
     this.cleanupFetchAdapter = installFetchAdapter(this.protonApi, fullApiSupported);
 

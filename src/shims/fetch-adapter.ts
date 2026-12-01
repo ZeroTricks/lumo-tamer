@@ -54,7 +54,7 @@ export function createFetchAdapter(
         // Strip '/api/' prefix - our Api adds the base URL
         const apiUrl = url.replace(/^\/api\//, '');
 
-        // Block lumo API calls when not available (login/rclone auth lacks lumo scope)
+        // Block lumo API calls when not available (login/login-captcha auth lacks lumo scope)
         // Return 418 to trigger ClientError (no retry) while preserving dirty flags in IDB
         // Using 418 "I'm a teapot" so it's easily distinguishable from real server errors
         if (!canUseFullApi && apiUrl.startsWith('lumo/v1/')) {

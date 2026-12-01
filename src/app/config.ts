@@ -114,7 +114,7 @@ const localActionsConfigSchema = z.object({
   executors: z.record(z.string(), z.array(z.string())),
 });
 
-export const authMethodSchema = z.enum(['login', 'browser', 'rclone', 'login-captcha']);
+export const authMethodSchema = z.enum(['login', 'browser', 'login-captcha']);
 
 const authConfigSchema = z.object({
   method: authMethodSchema,
