@@ -94,7 +94,7 @@ The download cap is separate from the context limit above: a request with more r
 
 ### describe_image tool
 
-Lumo's web client advertises the native `describe_image` tool whenever image tools are enabled, and lumo-tamer does the same by default (`enableDescribeImageTool: true`). The `lumo` and `lumo-lite` tiers read the multimodal content directly and work with or without the tool. `lumo-max` does not: without the tool it answers that no image came through, with it the tool call is handled by Lumo server-side, like web search, and the model answers from its result.
+Lumo's web client advertises the native `describe_image` tool whenever image tools are enabled, and lumo-tamer does the same by default (`enableDescribeImageTool: true`). "Multimodal content" means the image bytes ride inline in the message itself, as an `image_url` part alongside the text; the `describe_image` tool is the alternative path, where the model only gets a reference to the image and a separate server-side step resolves it and returns a text description. The `lumo` and `lumo-lite` tiers read the multimodal content directly and work with or without the tool. `lumo-max` does not: without the tool it answers that no image came through, with it the tool call is handled by Lumo server-side, like web search, and the model answers from its result.
 
 ## How it works
 
