@@ -37,7 +37,7 @@ const suppressLogs = [
 const suppressLogRegex = new RegExp(`^(?:${suppressLogs.join('|')})`);
 
 const suppressApiErrors = [
-    // Sync-disabled errors (login/rclone auth without lumo scope)
+    // Sync-disabled errors (login/login-captcha auth without lumo scope)
     'list spaces failure',
     'push conversation failure',
     'push message failure',
@@ -51,7 +51,7 @@ const suppressApiErrors = [
 const suppressApiErrorRegex = new RegExp(`^(?:${suppressApiErrors.join('|')})`);
 
 // Module-level flag - when false, suppress API errors (that we triggered ourselves) to trace level
-// Default: true (show errors until app tells us about login/rclone auth which lack lumo scope)
+// Default: true (show errors until app tells us about login/login-captcha auth which lack lumo scope)
 let fullApiErrorsSuppressed = false;
 
 export function suppressFullApiErrors(suppress = true): void {
