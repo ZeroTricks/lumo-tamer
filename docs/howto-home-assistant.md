@@ -70,24 +70,12 @@ server:
 #### Step 3: Authenticate with Proton
 
 ```bash
-docker compose run --rm -it tamer auth login
+docker compose run --rm -it tamer auth
 ```
 
-Enter your Proton email, password, and 2FA code (if enabled).
+Sign in via the printed URL or QR code, the same way you'd sign in to any Proton app.
 
-<details>
-<summary><strong>I'm asked to enter a CAPTCHA</strong></summary>
-
-Log in to Proton in a regular browser from the same IP first. This often clears the challenge. If you're still hit with a CAPTCHA challenge after, try `tamer auth login-captcha` (a CAPTCHA-capable variant of login) or see an [alternative auth method](authentication.md).
-</details>
-
-<details>
-<summary><strong>Why do I have to enter my password?</strong></summary>
-
-Proton's security model doesn't allow for a simple OAuth authentication. Your credentials are not saved or logged, and security tokens are stored encrypted. [Read further](authentication.md#security) for more information or other authentication methods.
-
-</details>
-<br>
+Alternatively, sign-in with saved credentials, browser extraction, etc. See [Authentication](authentication.md).
 
 #### Step 4: Start the server
 
@@ -154,22 +142,12 @@ server:
 #### Step 4: Authenticate with Proton
 
 ```bash
-tamer auth login
+tamer auth
 ```
 
-Enter your Proton email, password, and 2FA code (if enabled).
+Sign in via the printed URL or QR code, the same way you'd sign in to any Proton app.
 
-<details>
-<summary><strong>I'm asked to enter a CAPTCHA</strong></summary>
-
-Log in to Proton in a regular browser from the same IP first. This often clears the challenge. If you're still hit with a CAPTCHA challenge after, try `tamer auth login-captcha` (a CAPTCHA-capable variant of login) or see an [alternative auth method](authentication.md).
-</details>
-
-<details>
-<summary><strong>Why do I have to enter my password?</strong></summary>
-
-Proton's security model doesn't allow for a simple OAuth authentication. Your credentials are not saved or logged, and security tokens are stored encrypted. [Read further](authentication.md#security) for more information or other authentication methods.
-</details>
+Alternatively, sign-in with saved credentials, browser extraction, etc. See [Authentication](authentication.md).
 
 <details>
 <summary><strong>I get an error saying no secure key storage is available.</strong></summary>
