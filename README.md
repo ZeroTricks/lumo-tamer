@@ -376,8 +376,6 @@ chmod 600 secrets/lumo-vault-key
 > Follow the steps described in the [v0.8.0 release notes](https://github.com/ZeroTricks/lumo-tamer/releases/tag/v0.8.0).
 
 
-</details>
-
 ### Configure
 
 Create `config.yaml`:
