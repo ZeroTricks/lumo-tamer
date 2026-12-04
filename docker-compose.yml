@@ -1,6 +1,8 @@
 services:
 
   tamer:
+    image: ghcr.io/zerotricks/lumo-tamer:latest
+    # Or build locally with `docker compose build tamer`
     build: .
     container_name: lumo-tamer
     ports:

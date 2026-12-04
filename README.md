@@ -362,7 +362,7 @@ It is recommended to run lumo-tamer's server in a Docker container.
 ```bash
 git clone https://github.com/ZeroTricks/lumo-tamer.git
 cd lumo-tamer
-docker compose build tamer
+docker compose pull tamer # or build locally: docker compose build tamer
 # Create secret key to encrypt the token vault (or alternatively, use another secrets manager)
 mkdir -p secrets && chmod 700 secrets
 openssl rand -base64 32 > secrets/lumo-vault-key
