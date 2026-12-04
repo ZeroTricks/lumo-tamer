@@ -34,7 +34,7 @@ Choose your installation method for lumo-tamer. Docker is recommended if you're 
 
 | Method | Requirements |
 |--------|--------------|
-| [Docker Setup](#docker-setup) | Docker, Git |
+| [Docker Setup](#docker-setup) | Docker |
 | [Native Setup](#native-setup) | Node.js 18+, Go 1.26+, Git |
 
 ---
@@ -44,14 +44,17 @@ Choose your installation method for lumo-tamer. Docker is recommended if you're 
 #### Step 1: Install
 
 ```bash
-git clone https://github.com/ZeroTricks/lumo-tamer.git
-cd lumo-tamer
-docker compose pull tamer # or build locally: docker compose build tamer
+mkdir lumo-tamer && cd lumo-tamer
+curl -O https://raw.githubusercontent.com/ZeroTricks/lumo-tamer/main/docker-compose.yml
+docker compose pull tamer
 # Create secret key to encrypt the token vault (or alternatively, use another secrets manager)
 mkdir -p secrets && chmod 700 secrets
 openssl rand -base64 32 > secrets/lumo-vault-key
 chmod 600 secrets/lumo-vault-key
 ```
+
+> **Upgrading from <=v0.7.0?**
+> Follow the steps described in the [v0.8.0 release notes](https://github.com/ZeroTricks/lumo-tamer/releases/tag/v0.8.0).
 
 #### Step 2: Configure
 
