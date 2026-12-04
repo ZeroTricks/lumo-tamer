@@ -11,7 +11,9 @@ import {
   applyToolPrefix,
   stripToolPrefix,
   applyToolNamePrefix,
+  getToolName,
 } from '../../src/api/tools/prefix.js';
+import { findReservedToolNameCollision } from '../../src/api/tools/reserved-names.js';
 import type { OpenAITool } from '../../src/api/types.js';
 
 describe('applyToolPrefix', () => {
@@ -106,6 +108,67 @@ describe('applyToolPrefix', () => {
 
     expect(result).toHaveLength(2);
     expect((result[0] as any).function).toBeUndefined();
+  });
+});
+
+describe('getToolName', () => {
+  it('extracts the name from the nested format', () => {
+    expect(getToolName({ type: 'function', function: { name: 'find_files' } })).toBe('find_files');
+  });
+
+  it('extracts the name from the flat format', () => {
+    expect(getToolName({ type: 'function', name: 'HassTurnOn' })).toBe('HassTurnOn');
+  });
+
+  it('prefers the nested name when both are present', () => {
+    expect(getToolName({ function: { name: 'nested' }, name: 'flat' })).toBe('nested');
+  });
+
+  it('returns undefined for malformed or missing input', () => {
+    expect(getToolName({ type: 'function' })).toBeUndefined();
+    expect(getToolName({ type: 'function', function: {} })).toBeUndefined();
+    expect(getToolName(null)).toBeUndefined();
+    expect(getToolName(undefined)).toBeUndefined();
+    expect(getToolName('not an object')).toBeUndefined();
+  });
+});
+
+describe('findReservedToolNameCollision', () => {
+  it('returns undefined when no tool names collide', () => {
+    const tools = [{ type: 'function', function: { name: 'find_files' } }];
+    expect(findReservedToolNameCollision(tools, '')).toBeUndefined();
+  });
+
+  it('returns undefined for an empty or missing tools array', () => {
+    expect(findReservedToolNameCollision(undefined, '')).toBeUndefined();
+    expect(findReservedToolNameCollision([], '')).toBeUndefined();
+  });
+
+  it('detects a raw-name collision when the prefix is empty', () => {
+    const tools = [{ type: 'function', function: { name: 'web_search' } }];
+    expect(findReservedToolNameCollision(tools, '')).toBe('web_search');
+  });
+
+  it('does not flag a raw-name match once a non-empty prefix is applied', () => {
+    // Wire name becomes "user:web_search", which collides with nothing.
+    const tools = [{ type: 'function', function: { name: 'web_search' } }];
+    expect(findReservedToolNameCollision(tools, 'user:')).toBeUndefined();
+  });
+
+  it('detects a collision introduced by prefix concatenation', () => {
+    // prefix "web_" + name "search" -> wire name "web_search", which is reserved.
+    const tools = [{ type: 'function', function: { name: 'search' } }];
+    expect(findReservedToolNameCollision(tools, 'web_')).toBe('web_search');
+  });
+
+  it('detects collisions in the flat (Home Assistant) tool shape', () => {
+    const tools = [{ type: 'function', name: 'proton_info' }];
+    expect(findReservedToolNameCollision(tools, '')).toBe('proton_info');
+  });
+
+  it('skips tools without an extractable name', () => {
+    const tools = [{ type: 'function' }, { type: 'function', function: { name: 'web_search' } }];
+    expect(findReservedToolNameCollision(tools, '')).toBe('web_search');
   });
 });
 

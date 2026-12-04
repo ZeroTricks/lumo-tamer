@@ -158,6 +158,10 @@ Lumo has built-in tools executed server-side by Proton:
 | `stock` | Stock prices |
 | `cryptocurrency` | Cryptocurrency prices |
 
+`describe_image` (see [images.md](images.md#describe_image-tool)) is also native. `generate_image`
+and `edit_image` are reserved by Proton's backend but not yet wired into lumo-tamer. All of these
+names are reserved for custom tools regardless of whether lumo-tamer currently uses them.
+
 Enable/disable external native tools:
 
 ```yaml
@@ -167,6 +171,9 @@ server:
 ```
 
 Native and custom tools work together: native tools execute server-side, custom tools are detected client-side.
+
+A custom tool whose name collides with a native tool (after `customTools.prefix`
+is applied) is rejected with a 400 `reserved_tool_name` error.
 
 ---
 

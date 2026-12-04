@@ -9,7 +9,7 @@
 import { logger } from '../app/logger.js';
 import { getServerInstructionsConfig, getCustomToolsConfig } from '../app/config.js';
 import { interpolateTemplate } from '../app/template.js';
-import { applyToolPrefix, applyToolNamePrefix } from './tools/prefix.js';
+import { applyToolPrefix, applyToolNamePrefix, getToolName } from './tools/prefix.js';
 import type { OpenAITool } from './types.js';
 
 // ── Template validation ───────────────────────────────────────────────
@@ -101,9 +101,7 @@ function validateReplacePatternsOnce(): void {
  */
 function extractToolNames(tools?: OpenAITool[]): string[] {
   if (!tools) return [];
-  return tools
-    .map(t => t.function?.name || (t as unknown as { name?: string }).name)
-    .filter((n): n is string => Boolean(n));
+  return tools.map(getToolName).filter((n): n is string => Boolean(n));
 }
 
 /**

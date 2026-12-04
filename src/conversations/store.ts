@@ -23,6 +23,7 @@ import {
     findNewMessages,
     hashMessage,
     isValidContinuation,
+    semanticIdOf,
 } from './deduplication.js';
 import type {
     ConversationId,
@@ -246,7 +247,7 @@ export class ConversationStore {
 
         for (const msg of newMessages) {
             const messageId = randomUUID();
-            const semanticId = msg.id ?? hashMessage(msg.role, msg.content ?? '').slice(0, 16);
+            const semanticId = semanticIdOf(msg);
 
             // Store semanticId in map for later retrieval
             this.semanticIdMap.set(messageId, semanticId);

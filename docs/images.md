@@ -88,13 +88,13 @@ server:
 
 ### Remote URLs
 
-With `allowRemoteUrls: true`, `http(s)` image URLs in user messages and tool outputs are downloaded by lumo-tamer (at most `maxImagesPerRequest` per request across both, concurrently, 15s timeout each, `maxImageSize` cap, redirects followed) and sent on as data URLs. This lets any client holding the API key make lumo-tamer fetch arbitrary URLs, including hosts on your local network, so it is off by default.
+With `allowRemoteUrls: true`, `http(s)` image URLs in user messages and tool outputs are downloaded by lumo-tamer (at most `maxImagesPerRequest` per request across both, concurrently, 15s timeout each, `maxImageSize` cap, redirects followed) and sent on as data URLs. This lets any client holding the API key make lumo-tamer fetch arbitrary URLs, including hosts on your local network, so it is off by default. The failure detail (connection refused, DNS error, timeout, HTTP status) is returned verbatim in the 400 response, so a client can use this as a port/host scanner rather than just a blind fetch; and since fetches aren't rate-limited or deduplicated across requests, a client can also repeatedly direct the server's own IP and bandwidth at third-party URLs.
 
-The download cap is separate from the context limit above: a request with more remote URLs than `maxImagesPerRequest` is rejected with `too_many_images` before anything is fetched. Data-URL images never trigger this code.
+The download cap is separate from the context limit above: a request with more remote URLs than `maxImagesPerRequest` is rejected with `too_many_images` before anything is fetched. Data-URL images never trigger this code and don't count toward it either: this cap bounds how many URLs lumo-tamer fetches server-side, not the context image budget above, and inline images cost no fetch.
 
 ### describe_image tool
 
-Lumo's web client advertises the native `describe_image` tool whenever image tools are enabled, and lumo-tamer does the same by default (`enableDescribeImageTool: true`). The `lumo` and `lumo-lite` tiers read the multimodal content directly and work with or without the tool. `lumo-max` does not: without the tool it answers that no image came through, with it the tool call is handled by Lumo server-side, like web search, and the model answers from its result.
+Lumo's web client advertises the native `describe_image` tool whenever image tools are enabled, and lumo-tamer does the same by default (`enableDescribeImageTool: true`). "Multimodal content" means the image bytes ride inline in the message itself, as an `image_url` part alongside the text; the `describe_image` tool is the alternative path, where the model only gets a reference to the image and a separate server-side step resolves it and returns a text description. The `lumo` and `lumo-lite` tiers read the multimodal content directly and work with or without the tool. `lumo-max` does not: without the tool it answers that no image came through, with it the tool call is handled by Lumo server-side, like web search, and the model answers from its result.
 
 ## How it works
 
