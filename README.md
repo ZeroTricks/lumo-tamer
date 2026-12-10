@@ -1,5 +1,10 @@
 # lumo-tamer
 
+> ## ⚠️ Proton has launched an official Lumo API
+> Proton officially launched the [Lumo API](https://proton.me/blog/lumo-code-api). Try that instead of lumo-tamer.
+>
+> This project is now obsolete and will most probably be archived soon.
+
 ```
                         ┌─────────────────┐     ┌─────────────────┐
 ┌─────────────────┐     │   lumo-tamer    │◄───►│  Home Assistant │
@@ -13,11 +18,6 @@
 ```
 
 Use [Proton Lumo](https://lumo.proton.me/) in your favorite AI-enabled app or on the command line.
-
-> **Official API support [is coming](https://www.reddit.com/r/lumo/comments/1qsa8xq/comment/o304ez3/) to Lumo!**  
-> lumo-tamer will be ported to use the new API when it becomes available, and obsolete parts will be stripped out (depending on API features such as OpenAI compatibility, tools, conversation support). If you can't wait, give lumo-tamer a go!
-
-
 
 [Lumo](https://lumo.proton.me/about) is Proton's privacy-first AI assistant, powered by open-source LLMs running exclusively on Proton-controlled servers. Your prompts and responses are never logged, stored, or used for training. See Proton's [security model](https://proton.me/blog/lumo-security-model) and [privacy policy](https://proton.me/support/lumo-privacy) for details.
 
