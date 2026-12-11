@@ -20,6 +20,7 @@ import {
     findNewMessages,
     hashMessage,
     isValidContinuation,
+    semanticIdOf,
 } from '../deduplication.js';
 import { type MessageForStore } from '../types.js';
 import type {
@@ -144,7 +145,7 @@ export class FallbackStore {
 
         for (const msg of newMessages) {
             // Use provided ID (for tool messages) or compute hash (for regular messages)
-            const semanticId = msg.id ?? hashMessage(msg.role, msg.content ?? '').slice(0, 16);
+            const semanticId = semanticIdOf(msg);
 
             const message: Message = {
                 id: randomUUID(),

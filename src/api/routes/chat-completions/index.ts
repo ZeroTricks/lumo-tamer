@@ -21,6 +21,7 @@ import {
   buildOpenAIUsage,
   tryExecuteCommand,
   setSSEHeaders,
+  validateReservedToolNames,
 } from '../shared.js';
 import { sendInvalidRequest, sendServerError } from '../../error-handler.js';
 import { deterministicUUID } from '../../../app/id-generator.js';
@@ -103,6 +104,11 @@ export function createChatCompletionsRouter(deps: EndpointDependencies): Router 
           'reasoning_effort',
           'invalid_reasoning_effort',
         );
+      }
+
+      const reservedToolNameError = validateReservedToolNames(request.tools);
+      if (reservedToolNameError) {
+        return sendInvalidRequest(res, reservedToolNameError, 'tools', 'reserved_tool_name');
       }
 
       // ===== Generate conversation ID for persistence =====

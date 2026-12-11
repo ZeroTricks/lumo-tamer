@@ -7,6 +7,7 @@ import type { EndpointDependencies, OpenAITool, OpenAIToolCall } from '../types.
 import type { ConversationId } from '../../conversations/types.js';
 import type { ChatResult, AssistantMessageData } from '../../lumo-client/index.js';
 import type { LumoUsage } from '../../lumo-client/types.js';
+import { findReservedToolNameCollision } from '../tools/reserved-names.js';
 
 // Re-export for convenience
 export { tryExecuteCommand, type CommandResult } from '../../app/commands.js';
@@ -68,6 +69,29 @@ export function buildRequestContext(
       ? deps.conversationStore?.get(conversationId)?.title === 'New Conversation'
       : false,
   };
+}
+
+// ── Request validation ────────────────────────────────────────────
+
+/**
+ * Check whether `tools` contains a name that collides, on the wire (i.e. after
+ * `customTools.prefix` is applied), with a reserved native Lumo tool name.
+ * Returns an error message to send via `sendInvalidRequest`, or undefined if
+ * there's no collision. No-op when custom tools are disabled, since
+ * `buildInstructions` ignores `tools` entirely in that case.
+ *
+ * Shared by both /v1/chat/completions and /v1/responses; call this before any
+ * side effects (image downloads, persistence).
+ */
+export function validateReservedToolNames(tools: unknown[] | undefined): string | undefined {
+  const { enabled, prefix } = getCustomToolsConfig();
+  if (!enabled) return undefined;
+
+  const collision = findReservedToolNameCollision(tools, prefix);
+  if (!collision) return undefined;
+
+  const suggestion = prefix ? '' : ' Set a non-empty customTools.prefix to avoid this.';
+  return `Tool name '${collision}' is reserved for a native Lumo tool and cannot be used for a custom tool.${suggestion}`;
 }
 
 // ── Persistence helpers ────────────────────────────────────────────

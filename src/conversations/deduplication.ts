@@ -7,14 +7,24 @@
 
 import { createHash } from 'crypto';
 import { Role } from '@lumo/types.js';
+import type { ImageInput } from '../lumo-client/types.js';
 import type { Message, MessageForStore } from './types.js';
 
 /**
- * Compute hash for a message (role + content)
+ * Compute hash for a message (role + content + image bytes, if any).
  */
-export function hashMessage(role: Role, content: string): string {
-    const data = `${role}:${content}`;
+export function hashMessage(role: Role, content: string, images?: ImageInput[]): string {
+    const imagePart = images?.length ? `:${images.map((img) => img.data).join(':')}` : '';
+    const data = `${role}:${content}${imagePart}`;
     return createHash('sha256').update(data, 'utf8').digest('hex');
+}
+
+/**
+ * Semantic ID for an incoming message: its call_id (tool messages) or a
+ * hash of its role/content/images.
+ */
+export function semanticIdOf(msg: MessageForStore): string {
+    return msg.id ?? hashMessage(msg.role, msg.content ?? '', msg.images).slice(0, 16);
 }
 
 interface MessageFingerprint {
@@ -81,7 +91,7 @@ export function findNewMessages(
         const incomingMsg = incoming[i];
 
         // Compute semantic ID for incoming message
-        const incomingSemanticId = incomingMsg.id ?? hashMessage(incomingMsg.role, incomingMsg.content ?? '').slice(0, 16);
+        const incomingSemanticId = semanticIdOf(incomingMsg);
 
         if (storedIds.has(incomingSemanticId)) {
             matchedCount++;
@@ -120,7 +130,7 @@ export function isValidContinuation(
     // Check if incoming starts with the same messages (using semantic IDs)
     for (let i = 0; i < stored.length; i++) {
         const storedSemanticId = stored[i].semanticId;
-        const incomingSemanticId = incoming[i].id ?? hashMessage(incoming[i].role, incoming[i].content ?? '').slice(0, 16);
+        const incomingSemanticId = semanticIdOf(incoming[i]);
 
         if (storedSemanticId !== incomingSemanticId) {
             return {
@@ -158,7 +168,7 @@ export function detectBranching(
 
     for (let i = 0; i < minLength; i++) {
         const storedSemanticId = stored[i].semanticId;
-        const incomingSemanticId = incoming[i].id ?? hashMessage(incoming[i].role, incoming[i].content ?? '').slice(0, 16);
+        const incomingSemanticId = semanticIdOf(incoming[i]);
 
         if (storedSemanticId !== incomingSemanticId) {
             divergePoint = i;

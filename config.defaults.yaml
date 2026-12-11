@@ -159,7 +159,8 @@ server:
     surfaceThinking: false
 
   # Max request body size. Sized for a few base64-encoded images (see images.maxImageSize;
-  # base64 adds ~37%). Note that there is no separate limit on text: 360kb of ASCII text
+  # base64 adds ~37%).
+  # WARNING: that there is no separate limit on text: 360kb of ASCII text
   # already translates to roughly 22.5K tokens, Lumo's "warning level" on context size,
   # so lower this if your clients only send text.
   bodyLimit: "6mb"
@@ -181,6 +182,7 @@ server:
     # per request, 15s timeout each, capped at maxImageSize).
     # WARNING: any client holding the API key can make lumo-tamer fetch arbitrary URLs
     # (including hosts on your local network). Keep disabled unless you need it.
+    # See docs/images.md#remote-urls for further risks (error oracle, open-proxy use).
     allowRemoteUrls: false
     # Advertise Lumo's native describe_image tool when a request contains images,
     # as Lumo's web client does. The lumo and lumo-lite tiers read the images

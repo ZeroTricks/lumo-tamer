@@ -183,8 +183,14 @@ export function decodeImage(base64: string, ordinal: number): ImageInput {
     );
   }
 
-  const data = Buffer.from(cleaned, 'base64');
-  const mimeType = sniffImageMimeType(data);
+  // Canonical base64 (correct padding for `size`), independent of the input's padding
+  // style. Equivalent to Buffer.from(cleaned, 'base64').toString('base64') but without
+  // decoding the full payload.
+  const canonicalPadding = (3 - (size % 3)) % 3;
+  const data = cleaned.replace(/=+$/, '') + '='.repeat(canonicalPadding);
+
+  // Sniff the format from the first 12 bytes (magic bytes) only, not the full image.
+  const mimeType = sniffImageMimeType(Buffer.from(data.slice(0, 16), 'base64'));
   if (!mimeType) {
     throw new ImageInputError(
       `Image ${ordinal} is not a supported image format. Supported: JPEG, PNG, GIF, WebP, HEIC/HEIF`,
@@ -197,10 +203,10 @@ export function decodeImage(base64: string, ordinal: number): ImageInput {
   return {
     encrypted: false,
     image_id: deterministicUUID(`image:${ordinal}:${digest}`),
-    data: data.toString('base64'),
+    data,
     mimeType,
     name: `image-${ordinal}.${EXTENSION_BY_MIME[mimeType]}`,
-    size: data.length,
+    size,
   };
 }
 
@@ -237,9 +243,9 @@ function decodeImageReference(ref: ImageReference, ordinal: number): ImageInput 
  * Returns an empty array for string content or content without images.
  * Throws ImageInputError for disabled image input or invalid images.
  *
- * @param counter - Request-wide counter shared by all messages of one request
+ * @param imageCounter - Request-wide counter shared by all messages of one request
  */
-export function extractImages(content: unknown, counter: ImageCounter = createImageCounter()): ImageInput[] {
+export function extractImages(content: unknown, imageCounter: ImageCounter = createImageCounter()): ImageInput[] {
   if (!Array.isArray(content)) return [];
   const refs: ImageReference[] = [];
   for (const part of content) {
@@ -255,7 +261,7 @@ export function extractImages(content: unknown, counter: ImageCounter = createIm
     );
   }
 
-  return refs.map((ref) => decodeImageReference(ref, counter.next++));
+  return refs.map((ref) => decodeImageReference(ref, imageCounter.next++));
 }
 
 // ── Remote URLs ──────────────────────────────────────────────────────

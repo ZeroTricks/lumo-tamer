@@ -201,4 +201,96 @@ describe('/v1/chat/completions', () => {
       expect(fullContent).not.toContain("don't have access");
     });
   });
+
+  describe('reserved tool name validation', () => {
+    beforeAll(() => {
+      (getCustomToolsConfig() as any).enabled = true;
+    });
+    afterAll(() => {
+      (getCustomToolsConfig() as any).enabled = false;
+      (getCustomToolsConfig() as any).prefix = 'user:';
+    });
+
+    it('rejects a nested-shape tool named after a reserved native tool (no prefix)', async () => {
+      (getCustomToolsConfig() as any).prefix = '';
+      const res = await postChat(ts, {
+        model: 'lumo',
+        messages: userMessage('Hello'),
+        tools: [{ type: 'function', function: { name: 'web_search', parameters: {} } }],
+      });
+
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error.type).toBe('invalid_request_error');
+      expect(body.error.param).toBe('tools');
+      expect(body.error.code).toBe('reserved_tool_name');
+      expect(body.error.message).toContain('Set a non-empty customTools.prefix');
+    });
+
+    it('rejects a flat-shape (Home Assistant) tool named after a reserved native tool', async () => {
+      (getCustomToolsConfig() as any).prefix = '';
+      const res = await postChat(ts, {
+        model: 'lumo',
+        messages: userMessage('Hello'),
+        tools: [{ type: 'function', name: 'proton_info', parameters: {} }],
+      });
+
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error.code).toBe('reserved_tool_name');
+    });
+
+    it('allows a raw name matching a reserved tool once a non-empty prefix is configured', async () => {
+      (getCustomToolsConfig() as any).prefix = 'user:';
+      const res = await postChat(ts, {
+        model: 'lumo',
+        messages: userMessage('Hello'),
+        tools: [{ type: 'function', function: { name: 'web_search', parameters: {} } }],
+      });
+
+      expect(res.status).toBe(200);
+    });
+
+    it('rejects when prefix concatenation reconstructs a reserved name', async () => {
+      (getCustomToolsConfig() as any).prefix = 'web_';
+      const res = await postChat(ts, {
+        model: 'lumo',
+        messages: userMessage('Hello'),
+        tools: [{ type: 'function', function: { name: 'search', parameters: {} } }],
+      });
+
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error.code).toBe('reserved_tool_name');
+      // A non-empty prefix is already configured here, so the suggestion to set one is pointless.
+      expect(body.error.message).not.toContain('Set a non-empty customTools.prefix');
+    });
+
+    it('allows a non-colliding custom tool name', async () => {
+      (getCustomToolsConfig() as any).prefix = 'user:';
+      const res = await postChat(ts, {
+        model: 'lumo',
+        messages: userMessage('Hello'),
+        tools: [{ type: 'function', function: { name: 'get_weather_details', parameters: {} } }],
+      });
+
+      expect(res.status).toBe(200);
+    });
+
+    it('does not reject reserved names when custom tools are disabled', async () => {
+      (getCustomToolsConfig() as any).enabled = false;
+      (getCustomToolsConfig() as any).prefix = '';
+      try {
+        const res = await postChat(ts, {
+          model: 'lumo',
+          messages: userMessage('Hello'),
+          tools: [{ type: 'function', function: { name: 'web_search', parameters: {} } }],
+        });
+
+        expect(res.status).toBe(200);
+      } finally {
+        (getCustomToolsConfig() as any).enabled = true;
+      }
+    });
+  });
 });
