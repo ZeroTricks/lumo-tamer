@@ -1,5 +1,18 @@
 import { z } from 'zod';
 import merge from 'lodash/merge.js';
+import mergeWith from 'lodash/mergeWith.js';
+
+/**
+ * Merge config layers, but REPLACE arrays wholesale instead of merging them by
+ * index. Index-wise array merge means a user override like
+ * `allowedModels: ["lumo-max"]` would leave the other defaults in place; config
+ * arrays should fully replace the default.
+ */
+function mergeConfigLayers(...sources: unknown[]): Record<string, unknown> {
+  return mergeWith({}, ...sources, (_objValue: unknown, srcValue: unknown) =>
+    Array.isArray(srcValue) ? srcValue : undefined,
+  );
+}
 import bytes from 'bytes';
 import { fatalExit, loadConfigYaml, loadDefaultsYaml } from './config-file.js';
 
@@ -51,11 +64,26 @@ const metricsConfigSchema = z.object({
   prefix: z.string(),
 });
 
-// Validates size strings using the bytes library (same parser Express uses)
+// Validates size strings using the bytes library (same parser Express uses).
+// Strings must be a positive number with an optional unit; bytes.parse alone
+// would accept "0", "-1mb" or "5mbb" (parsed as 5 bytes).
+const BYTE_SIZE_RE = /^\d+(\.\d+)?\s*(b|kb|mb|gb|tb)?$/i;
 const byteSizeSchema = z.union([
-  z.string().refine((val) => bytes.parse(val) !== null, 'Invalid size format (e.g., "360kb", "1mb")'),
+  z.string().refine(
+    (val) => BYTE_SIZE_RE.test(val.trim()) && (bytes.parse(val) ?? 0) > 0,
+    'Invalid size format (e.g., "360kb", "1mb"); must be positive',
+  ),
   z.number().positive(),
 ]);
+
+// Image input config (server-only)
+const imagesConfigSchema = z.object({
+  enabled: z.boolean(),
+  maxImageSize: byteSizeSchema,
+  maxImagesPerRequest: z.number().int().min(0),
+  allowRemoteUrls: z.boolean(),
+  enableDescribeImageTool: z.boolean(),
+});
 
 // Injection location enum
 const injectIntoSchema = z.enum(['first', 'last']);
@@ -86,7 +114,7 @@ const localActionsConfigSchema = z.object({
   executors: z.record(z.string(), z.array(z.string())),
 });
 
-export const authMethodSchema = z.enum(['login', 'browser', 'rclone']);
+export const authMethodSchema = z.enum(['login', 'browser', 'login-captcha', 'session-fork']);
 
 const authConfigSchema = z.object({
   method: authMethodSchema,
@@ -111,6 +139,18 @@ const authConfigSchema = z.object({
     appVersion: z.string(),
     userAgent: z.string(),
   }),
+  loginCaptcha: z.object({
+    binaryPath: z.string(),
+    captchaAutoOpen: z.boolean(),
+    extraArgs: z.array(z.string()),
+  }),
+  sessionFork: z.object({
+    pollIntervalSeconds: z.number().min(1),
+    maxPollAttempts: z.number().min(1),
+    maxConsecutiveFailures: z.number().min(1),
+    childClientID: z.string(),
+    showQrCode: z.boolean(),
+  }),
 });
 
 // Server merged config schema
@@ -124,9 +164,16 @@ const serverMergedConfigSchema = z.object({
   instructions: serverInstructionsConfigSchema,
   metrics: metricsConfigSchema,
   bodyLimit: byteSizeSchema,
+  images: imagesConfigSchema,
   port: z.number().int().positive(),
   apiKey: z.string().min(1, 'server.apiKey is required'),
   apiModelName: z.string().min(1),
+  defaultModelTier: z.enum(['auto', 'lumo-lite', 'lumo-max']),
+  allowedModels: z.array(z.string().min(1)).min(1),
+  reasoning: z.object({
+    default: z.enum(['none', 'high']),
+    surfaceThinking: z.boolean(),
+  }),
 });
 
 // CLI merged config schema
@@ -150,14 +197,18 @@ type MergedConfig = ServerMergedConfig | CliMergedConfig;
 
 // Cache user config (loaded once)
 let userConfigCache: Record<string, unknown> | null = null;
+let usingConfigDefaults = false;
+
 function loadUserYaml(): Record<string, unknown> {
   if (userConfigCache !== null) return userConfigCache;
 
   userConfigCache = loadConfigYaml();
-  if (Object.keys(userConfigCache).length === 0) {
-    console.log('No config.yaml found, using defaults from config.defaults.yaml');
-  }
+  if (Object.keys(userConfigCache).length === 0) usingConfigDefaults = true;
   return userConfigCache;
+}
+
+export function isUsingConfigDefaults(): boolean {
+  return usingConfigDefaults;
 }
 
 function loadMergedConfig(mode: ConfigMode): MergedConfig {
@@ -167,12 +218,12 @@ function loadMergedConfig(mode: ConfigMode): MergedConfig {
     const userModeConfig = (mode === 'server' ? userConfig.server : userConfig.cli) as Record<string, unknown> | undefined;
 
     // Stage 1: defaults -> user (for all keys including mode-specific)
-    const merged = merge({}, configDefaults, defaultModeConfig, userConfig, userModeConfig);
+    const merged = mergeConfigLayers(configDefaults, defaultModeConfig, userConfig, userModeConfig);
 
     // Stage 2: apply user mode overrides for shared keys only
     for (const key of SHARED_KEYS) {
       if (userModeConfig?.[key]) {
-        merged[key] = merge({}, merged[key], userModeConfig[key]);
+        merged[key] = mergeConfigLayers(merged[key], userModeConfig[key]);
       }
     }
 
@@ -247,6 +298,16 @@ export function getMetricsConfig() {
   return cfg.metrics;
 }
 
+export function getReasoningConfig() {
+  const cfg = getServerConfig();
+  return cfg.reasoning;
+}
+
+export function getImagesConfig() {
+  const cfg = getServerConfig();
+  return cfg.images;
+}
+
 // CLI-specific getters
 export function getCliConfig(): CliMergedConfig {
   if (configMode !== 'cli' || !config) throw new Error('CLI configuration required. Run in CLI mode.');
@@ -287,7 +348,7 @@ export const authConfig = ((): z.infer<typeof authConfigSchema> => {
 // Mock config (eagerly loaded, needed before initConfig to decide auth vs mock)
 const mockConfigSchema = z.object({
   enabled: z.boolean(),
-  scenario: z.enum(['success', 'error', 'timeout', 'rejected', 'toolCall', 'misroutedToolCall', 'weeklyLimit', 'cycle']),
+  scenario: z.enum(['success', 'error', 'timeout', 'rejected', 'toolCall', 'misroutedToolCall', 'imageInput', 'weeklyLimit', 'cycle']),
 });
 
 export const mockConfig = ((): z.infer<typeof mockConfigSchema> => {
@@ -305,4 +366,5 @@ export const mockConfig = ((): z.infer<typeof mockConfigSchema> => {
 export type MockConfig = z.infer<typeof mockConfigSchema>;
 export type LogConfig = z.infer<typeof logConfigSchema>;
 export type ConversationsConfig = z.infer<typeof conversationsConfigSchema>;
+export type ImagesConfig = z.infer<typeof imagesConfigSchema>;
 

@@ -1,10 +1,12 @@
 # Authentication configuration
 auth:
+  # - session-fork: sign in via account.proton.me in your browser (recommended, no browser needed afterwards)
   # - login: enter Proton credentials via go-proton-api
   # - browser: token extraction via browser
-  # - rclone: paste rclone config
+  # - login-captcha: like login, but can also solve a CAPTCHA via a local browser page, among other features. Uses Arsylk's proton-auth CLI
+  # https://github.com/Arsylk/proton-auth
   # See docs/authentication.md
-  method: "login"
+  method: "session-fork"
 
   # Encrypted vault for secure token storage (AES-256-GCM)
   # Key is stored in OS keychain (desktop) or Docker secret (containers)
@@ -34,7 +36,7 @@ auth:
     # use this if you're running both app and browser docker containers:
     # cdpEndpoint: "http://browser:9222"
 
-  # Login-specific config (only used when method: login)
+  # Login-specific config (used by both login and login-captcha)
   login:
     # Path to proton-auth Go binary
     binaryPath: "./dist/proton-auth"
@@ -42,12 +44,43 @@ auth:
     appVersion: "macos-drive@1.0.0-alpha.1+rclone"
     userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
+  # Login-captcha-specific config (only used when method: login-captcha)
+  # Reuses auth.login.appVersion/userAgent above for the SRP headers.
+  loginCaptcha:
+    # Path to the proton-auth-captcha binary
+    binaryPath: "./dist/proton-auth-captcha"
+    # Open the CAPTCHA page in the default browser automatically when required
+    captchaAutoOpen: true
+    # Extra flags passed through to the binary as-is (e.g. ["-proxy", "socks5://host:1080"])
+    # See https://github.com/Arsylk/proton-auth#readme for available flags
+    extraArgs: []
+
+  # Session-fork-specific config (only used when method: session-fork)
+  # Signs in via account.proton.me's session-fork SSO mechanism: no running browser needed
+  # afterwards, and no inbound network reachability required (works headless/over SSH).
+  sessionFork:
+    # How often to poll for the deposited session while waiting for login to complete.
+    pollIntervalSeconds: 10
+    # Give up after this many polls (10s * 60 = 10 minutes), matching Proton's own Pass CLI.
+    maxPollAttempts: 60
+    # Give up after this many consecutive network/transport errors while polling.
+    maxConsecutiveFailures: 3
+    # Client ID requested for the forked session. Must carry Lumo's app scope
+    # (needed for /api/lumo/v1/masterkeys). If account.proton.me rejects this value,
+    # try one of the desktop client IDs instead, e.g. "linux-lumo".
+    childClientID: "web-lumo"
+    # Also show a QR code for Proton's own "sign in with another device" feature
+    # (inside the Proton Mail app: "Settings" > "Sign in on another
+    # device"), letting you approve from an already-signed-in phone with no typing.
+    # Not meant for a generic camera/QR app - it's not a URL.
+    showQrCode: true
+
 # Test/development configuration
 test:
   mock:
     # Enable mock mode: bypass authentication, return simulated Lumo responses
     enabled: false
-    # Scenario: success, error, timeout, rejected, toolCall, misroutedToolCall, weeklyLimit, cycle
+    # Scenario: success, error, timeout, rejected, toolCall, misroutedToolCall, imageInput, weeklyLimit, cycle
     scenario: "success"
 
 # Shared Logging Configuration (can be overridden in server/cli sections)
@@ -99,13 +132,61 @@ commands:
 server:
   port: 3003
   apiKey: "your-secret-api-key-here"
+  # Model echoed back when a request omits the model field.
   apiModelName: "lumo"
 
-  # Max request body size
-  # Increase if clients send larger tool/context payloads, but be aware:
-  # 360kb (for a typical request, containing mainly ASCII characters)
-  # translates to roughly 22.5K tokens, which is Lumo's "warning level" on context size.
-  bodyLimit: "360kb"
+  # Model tier selection (Lumo 2.0).
+  # The inbound OpenAI "model" field picks the tier:
+  #   lumo      -> Proton routes automatically
+  #   lumo-lite -> Lumo 2.0 Lite (fast, everyday)
+  #   lumo-max  -> Lumo 2.0 Max (high-performance)
+  # Tier used when a request omits the model field (auto = lumo / Proton routes):
+  defaultModelTier: "auto"
+  # Models advertised on /v1/models and accepted in the "model" field.
+  # Unknown models are rejected with HTTP 400.
+  allowedModels:
+    - "lumo"
+    - "lumo-lite"
+    - "lumo-max"
+    - "apertus-15"
+
+  # Thinking / reasoning mode (Lumo 2.0).
+  reasoning:
+    # Used when the client does not send reasoning_effort. "none" or "high".
+    # (Inbound reasoning_effort low/medium/high all map to high.)
+    default: "none"
+    # Forward Lumo's thinking to the client
+    surfaceThinking: false
+
+  # Max request body size. Sized for a few base64-encoded images (see images.maxImageSize;
+  # base64 adds ~37%). Note that there is no separate limit on text: 360kb of ASCII text
+  # already translates to roughly 22.5K tokens, Lumo's "warning level" on context size,
+  # so lower this if your clients only send text.
+  bodyLimit: "6mb"
+
+  # Image input (vision): OpenAI image_url / input_image content parts in user messages.
+  # Images are sent to Lumo end-to-end encrypted, the same way as text. See docs/images.md
+  images:
+    # Accept images in requests. When false, requests containing images are rejected with HTTP 400.
+    enabled: true
+    # Max size of a single decoded image (its base64 form must also fit in bodyLimit).
+    # Lumo's web client downsizes uploads to about 1920px / 1MB (JPEG), so there is
+    # little benefit in sending larger images.
+    maxImageSize: "4mb"
+    # Max number of images per request, counted over the whole conversation history.
+    # Older images beyond this limit are dropped and replaced by a placeholder text
+    # (same behaviour as Lumo's web client).
+    maxImagesPerRequest: 10
+    # Download images referenced by http(s) URLs server-side (at most maxImagesPerRequest
+    # per request, 15s timeout each, capped at maxImageSize).
+    # WARNING: any client holding the API key can make lumo-tamer fetch arbitrary URLs
+    # (including hosts on your local network). Keep disabled unless you need it.
+    allowRemoteUrls: false
+    # Advertise Lumo's native describe_image tool when a request contains images,
+    # as Lumo's web client does. The lumo and lumo-lite tiers read the images
+    # directly either way, but lumo-max only sees them through this tool: with it
+    # off, lumo-max answers that no image came through.
+    enableDescribeImageTool: true
 
   # Prometheus metrics endpoint
   metrics:

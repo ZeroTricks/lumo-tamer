@@ -4,11 +4,13 @@ import { logger } from '../../../app/logger.js';
 import { handleRequest } from './request-handlers.js';
 import { convertOpenAIResponseMessages } from '../../message-converter.js';
 import { buildInstructions } from '../../instructions.js';
-import { getConversationsConfig, getServerInstructionsConfig } from '../../../app/config.js';
+import { getConversationsConfig, getServerInstructionsConfig, getServerConfig } from '../../../app/config.js';
+import { isModelAllowed, normalizeModelId, isValidReasoningEffort } from '../../../lumo-client/model-tier.js';
 import { getMetrics } from '../../../app/metrics.js';
 import { trackCustomToolCompletion } from '../../tools/call-id.js';
 import { sendInvalidRequest, sendServerError } from '../../error-handler.js';
 import { deterministicUUID } from '../../../app/id-generator.js';
+import { ImageInputError, resolveRemoteImageUrls } from '../../images.js';
 
 import type { ConversationId } from '../../../conversations/index.js';
 
@@ -96,9 +98,40 @@ export function createResponsesRouter(deps: EndpointDependencies): Router {
         }
       }
 
+      // Validate model + reasoning effort before any side effects.
+      if (request.model !== undefined && request.model !== null) {
+        const allowedModels = getServerConfig().allowedModels;
+        if (typeof request.model !== 'string' || !isModelAllowed(normalizeModelId(request.model), allowedModels)) {
+          return sendInvalidRequest(
+            res,
+            `Unknown model '${String(request.model)}'. Allowed models: ${allowedModels.join(', ')}`,
+            'model',
+            'model_not_found',
+          );
+        }
+      }
+      if (!isValidReasoningEffort(request.reasoning?.effort)) {
+        return sendInvalidRequest(
+          res,
+          `Invalid reasoning.effort '${String(request.reasoning?.effort)}'. Allowed: none, low, medium, high`,
+          'reasoning.effort',
+          'invalid_reasoning_effort',
+        );
+      }
+
       // ===== STEP 3: Convert input to turns =====
-      // Handles normal messages, function_call, and function_call_output items.
-      const turns = convertOpenAIResponseMessages(request.input, request.instructions);
+      // Handles normal messages, function_call, function_call_output items and
+      // input_image parts (remote image URLs are downloaded first, when allowed).
+      let turns: ReturnType<typeof convertOpenAIResponseMessages>;
+      try {
+        await resolveRemoteImageUrls(request.input);
+        turns = convertOpenAIResponseMessages(request.input, request.instructions);
+      } catch (error) {
+        if (error instanceof ImageInputError) {
+          return sendInvalidRequest(res, error.message, error.param ?? 'input', error.code);
+        }
+        throw error;
+      }
 
       // ===== Build instructions (injected in LumoClient, not persisted) =====
       const instructions = buildInstructions(request.tools, request.instructions);

@@ -56,6 +56,38 @@ describe('StreamingToolDetector', () => {
       expect(allToolCalls[0].name).toBe('notag');
     });
 
+    it('still detects a "json" language tag split across the fence opener and content', () => {
+      const detector = new StreamingToolDetector();
+      const { allToolCalls } = processAll(detector, [
+        '```',
+        'json\n{"name":"get_weather","arguments":{"city":"Paris"}}\n```',
+      ]);
+
+      expect(allToolCalls).toHaveLength(1);
+      expect(allToolCalls[0].name).toBe('get_weather');
+    });
+
+    it('does not corrupt a generic fence whose content literally starts with "json"', () => {
+      const detector = new StreamingToolDetector();
+      const { allText, allToolCalls } = processAll(detector, [
+        '```\njsonify(x) is a helper\n```',
+      ]);
+
+      expect(allToolCalls).toHaveLength(0);
+      expect(allText).toContain('jsonify(x) is a helper');
+    });
+
+    it('wraps non-tool-call JSON from a json fence back into a code block', () => {
+      const detector = new StreamingToolDetector();
+      const { allText, allToolCalls } = processAll(detector, [
+        '```json\n{"example":"value"}\n```',
+      ]);
+
+      expect(allToolCalls).toHaveLength(0);
+      expect(allText).toContain('```');
+      expect(allText).toContain('{"example":"value"}');
+    });
+
     it('detects OpenAI-style function_call in code fence and parses string arguments', () => {
       const detector = new StreamingToolDetector();
       const { allToolCalls } = processAll(detector, [
@@ -96,6 +128,91 @@ describe('StreamingToolDetector', () => {
 
       expect(allToolCalls).toHaveLength(0);
       expect(allText).toContain('incomplete');
+    });
+
+    it('detects the closing fence when it is split across chunks with trailing content in the same chunk (regression)', () => {
+      // This reproduces a real-world failure: the model's closing "```" is
+      // split as "``" (end of one chunk) + "`" immediately followed by more
+      // text in the very next chunk. The old implementation only checked
+      // `pendingText` in isolation and only recognized the fallback when the
+      // buffer ended in EXACTLY "```" with nothing after - so this exact
+      // shape leaked the closing fence into the "JSON" and broke parsing.
+      const detector = new StreamingToolDetector();
+      const { allText, allToolCalls } = processAll(detector, [
+        '```json\n{"name":"write_file","arguments":{"path":"a.txt"}}\n``',
+        '`\nAnd here is some more explanation.',
+      ]);
+
+      expect(allToolCalls).toHaveLength(1);
+      expect(allToolCalls[0]).toEqual({ name: 'write_file', arguments: { path: 'a.txt' } });
+      expect(allText).toContain('And here is some more explanation.');
+      expect(allText).not.toContain('write_file');
+    });
+
+    it('detects the closing fence split one character at a time across three chunks', () => {
+      const detector = new StreamingToolDetector();
+      const { allText, allToolCalls } = processAll(detector, [
+        '```json\n{"name":"read_file","arguments":{}}\n`',
+        '`',
+        '`\nDone talking.',
+      ]);
+
+      expect(allToolCalls).toHaveLength(1);
+      expect(allToolCalls[0].name).toBe('read_file');
+      expect(allText).toContain('Done talking.');
+    });
+
+    it('does not treat a late closing fence as a new code fence', () => {
+      const detector = new StreamingToolDetector();
+      const { allText, allToolCalls } = processAll(detector, [
+        '```json\n{"name":"get_weather","arguments":{"city":"Paris"}}',
+        '\n```\nChecking the weather now.',
+      ]);
+
+      expect(allToolCalls).toHaveLength(1);
+      expect(allText).not.toContain('```');
+      expect(allText).toContain('Checking the weather now.');
+    });
+
+    it('never leaks the fence for any chunk split of a fenced call followed by text', () => {
+      const message =
+        'Sure.\n```json\n{"name":"get_weather","arguments":{"city":"Paris"}}\n```\n\nChecking the weather now.';
+
+      for (let a = 1; a < message.length; a++) {
+        for (let b = a + 1; b <= Math.min(message.length, a + 8); b++) {
+          const chunks = [message.slice(0, a), message.slice(a, b), message.slice(b)].filter(Boolean);
+          const { allText, allToolCalls } = processAll(new StreamingToolDetector(), chunks);
+
+          expect(allToolCalls, `split at ${a},${b}`).toHaveLength(1);
+          expect(allText, `split at ${a},${b}`).not.toContain('`');
+          expect(allText, `split at ${a},${b}`).not.toContain('get_weather');
+          expect(allText, `split at ${a},${b}`).toContain('Checking the weather now.');
+        }
+      }
+    });
+
+    it('detects two fenced tool calls in a row for any chunk split', () => {
+      const message =
+        '```json\n{"name":"a","arguments":{}}\n```\n```json\n{"name":"b","arguments":{}}\n```\nDone.';
+
+      for (let a = 1; a < message.length; a++) {
+        const { allText, allToolCalls } = processAll(new StreamingToolDetector(), [message.slice(0, a), message.slice(a)]);
+
+        expect(allToolCalls.map((c) => c.name), `split at ${a}`).toEqual(['a', 'b']);
+        expect(allText, `split at ${a}`).not.toContain('`');
+        expect(allText, `split at ${a}`).toContain('Done.');
+      }
+    });
+
+    it('keeps text that follows fenced JSON with no closing fence', () => {
+      const detector = new StreamingToolDetector();
+      const { allText, allToolCalls } = processAll(detector, [
+        '```json\n{"name":"get_weather","arguments":{"city":"Paris"}}',
+        '\nNo closing fence here.',
+      ]);
+
+      expect(allToolCalls).toHaveLength(1);
+      expect(allText).toContain('No closing fence here.');
     });
   });
 
@@ -197,6 +314,54 @@ describe('StreamingToolDetector', () => {
       expect(allToolCalls).toHaveLength(0);
       expect(allText).toContain('foo');
       expect(allText).toContain('bar');
+    });
+  });
+
+  describe('JSON tool call content containing literal ``` (regression)', () => {
+    it('does not let a literal ``` inside a JSON string argument close the fence early', () => {
+      // Reproduces a real-world failure: a write_file call whose "content"
+      // argument is a markdown file that itself contains fenced code
+      // blocks. A naive text scan for the closing "```" matches the FIRST
+      // occurrence - which is inside the JSON string, not the real fence
+      // end - corrupting the tool call and leaking raw JSON into the chat.
+      const detector = new StreamingToolDetector();
+
+      const fileContent = '# Title\n\nSome text.\n\n```bash\necho hi\n```\n\nMore text.\n\n```\nplain fenced block\n```\n';
+      const payload = JSON.stringify({ name: 'write_file', arguments: { file_path: 'a.md', content: fileContent } });
+
+      const { allToolCalls, allText } = processAll(detector, [
+        '```json\n',
+        payload,
+        '\n```',
+        '\nDone writing the file.',
+      ]);
+
+      expect(allToolCalls).toHaveLength(1);
+      expect(allToolCalls[0].name).toBe('write_file');
+      expect(allToolCalls[0].arguments).toEqual({ file_path: 'a.md', content: fileContent });
+      expect(allText).toContain('Done writing the file.');
+      // The raw tool-call JSON must never leak into the visible text.
+      expect(allText).not.toContain('"name"');
+    });
+
+    it('handles embedded ``` split arbitrarily across many small chunks', () => {
+      const detector = new StreamingToolDetector();
+
+      const fileContent = 'Tree:\n\n```\n.\n├── a\n└── b\n```\n';
+      const payload = JSON.stringify({ name: 'write_file', arguments: { path: 'x.md', content: fileContent } });
+      const full = '```json\n' + payload + '\n```\nAll done.';
+
+      // Split into small, arbitrary chunks (not aligned to any boundary).
+      const chunks: string[] = [];
+      for (let i = 0; i < full.length; i += 3) {
+        chunks.push(full.slice(i, i + 3));
+      }
+
+      const { allToolCalls, allText } = processAll(detector, chunks);
+
+      expect(allToolCalls).toHaveLength(1);
+      expect(allToolCalls[0].arguments).toEqual({ path: 'x.md', content: fileContent });
+      expect(allText).toContain('All done.');
     });
   });
 });

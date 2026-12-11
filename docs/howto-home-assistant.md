@@ -34,8 +34,8 @@ Choose your installation method for lumo-tamer. Docker is recommended if you're 
 
 | Method | Requirements |
 |--------|--------------|
-| [Docker Setup](#docker-setup) | Docker, Git |
-| [Native Setup](#native-setup) | Node.js 18+, Go 1.24+, Git |
+| [Docker Setup](#docker-setup) | Docker |
+| [Native Setup](#native-setup) | Node.js 18+, Go 1.26+, Git |
 
 ---
 
@@ -44,14 +44,17 @@ Choose your installation method for lumo-tamer. Docker is recommended if you're 
 #### Step 1: Install
 
 ```bash
-git clone https://github.com/ZeroTricks/lumo-tamer.git
-cd lumo-tamer
-docker compose build tamer
+mkdir lumo-tamer && cd lumo-tamer
+curl -O https://raw.githubusercontent.com/ZeroTricks/lumo-tamer/main/docker-compose.yml
+docker compose pull tamer
 # Create secret key to encrypt the token vault (or alternatively, use another secrets manager)
 mkdir -p secrets && chmod 700 secrets
 openssl rand -base64 32 > secrets/lumo-vault-key
 chmod 600 secrets/lumo-vault-key
 ```
+
+> **Upgrading from <=v0.7.0?**
+> Follow the steps described in the [v0.8.0 release notes](https://github.com/ZeroTricks/lumo-tamer/releases/tag/v0.8.0).
 
 #### Step 2: Configure
 
@@ -70,24 +73,12 @@ server:
 #### Step 3: Authenticate with Proton
 
 ```bash
-docker compose run --rm -it tamer auth login
+docker compose run --rm -it tamer auth
 ```
 
-Enter your Proton email, password, and 2FA code (if enabled).
+Sign in via the printed URL or QR code, the same way you'd sign in to any Proton app.
 
-<details>
-<summary><strong>I'm asked to enter a CAPTCHA</strong></summary>
-
-Log in to Proton in a regular browser from the same IP first. This often clears the challenge. If you're still hit with a CAPTCHA challenge after, you might want to try an [alternative auth method](authentication.md).
-</details>
-
-<details>
-<summary><strong>Why do I have to enter my password?</strong></summary>
-
-Proton's security model doesn't allow for a simple OAuth authentication. Your credentials are not saved or logged, and security tokens are stored encrypted. [Read further](authentication.md#security) for more information or other authentication methods.
-
-</details>
-<br>
+Alternatively, sign-in with saved credentials, browser extraction, etc. See [Authentication](authentication.md).
 
 #### Step 4: Start the server
 
@@ -123,7 +114,7 @@ brew install node go git
 **Verify:**
 ```bash
 node --version   # Should show v18.x or higher
-go version       # Should show go1.24 or higher
+go version       # Should show go1.26 or higher
 ```
 
 #### Step 2: Clone and build
@@ -154,22 +145,12 @@ server:
 #### Step 4: Authenticate with Proton
 
 ```bash
-tamer auth login
+tamer auth
 ```
 
-Enter your Proton email, password, and 2FA code (if enabled).
+Sign in via the printed URL or QR code, the same way you'd sign in to any Proton app.
 
-<details>
-<summary><strong>I'm asked to enter a CAPTCHA</strong></summary>
-
-Log in to Proton in a regular browser from the same IP first. This often clears the challenge. If you're still hit with a CAPTCHA challenge after, you might want to try an [alternative auth method](authentication.md).
-</details>
-
-<details>
-<summary><strong>Why do I have to enter my password?</strong></summary>
-
-Proton's security model doesn't allow for a simple OAuth authentication. Your credentials are not saved or logged, and security tokens are stored encrypted. [Read further](authentication.md#security) for more information or other authentication methods.
-</details>
+Alternatively, sign-in with saved credentials, browser extraction, etc. See [Authentication](authentication.md).
 
 <details>
 <summary><strong>I get an error saying no secure key storage is available.</strong></summary>

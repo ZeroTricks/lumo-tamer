@@ -31,6 +31,9 @@ npm run build                # TypeScript compilation + alias resolution
 
 # Optional: Go binary for login auth method
 cd src/auth/login/go && go build -o ../../../../dist/proton-auth && cd -
+
+# Optional: Go binary for login-captcha auth method
+npm run build:login-captcha
 ```
 
 ## Project Structure
@@ -48,10 +51,10 @@ src/
 │   ├── commands.ts            # Slash commands (/save, /help, /logout, etc.)
 │   └── logger.ts              # Pino logger
 ├── cli/                       # CLI client (interactive mode, file ops, code execution)
-├── auth/                      # Authentication (browser, login, rclone)
+├── auth/                      # Authentication (browser, login, login-captcha)
 │   ├── browser/               # CDP-based browser token extraction
 │   ├── login/                 # Go SRP binary integration
-│   ├── rclone/                # Rclone config parsing
+│   ├── login-captcha/         # Go SRP binary integration with CAPTCHA support
 │   └── vault/                 # Encrypted credential storage
 ├── lumo-client/               # Bridge: connects API/CLI to Proton's Lumo backend
 ├── mock/                      # Mock mode: simulated API responses for development
@@ -85,10 +88,10 @@ Bypass authentication and use simulated Lumo responses for development:
 test:
   mock:
     enabled: true
-    scenario: "success"  # success, error, timeout, rejected, toolCall, weeklyLimit
+    scenario: "success"  # success, error, timeout, rejected, toolCall, misroutedToolCall, imageInput, weeklyLimit, cycle
 ```
 
-Encryption and conversation sync are disabled automatically. Scenarios are adapted from Proton WebClients `applications/lumo/src/app/mocks/handlers.ts`.
+Encryption and conversation sync are disabled automatically. Scenarios are adapted from Proton WebClients `applications/lumo/src/app/mocks/handlers.ts`; `misroutedToolCall` and `imageInput` (echoes the images received, for vision clients) are lumo-tamer additions in `src/mock/custom-scenarios.ts`.
 
 ## Testing
 

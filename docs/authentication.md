@@ -13,16 +13,75 @@ Authenticating to Proton is not straightforward: different flows depending on us
 ```bash
 tamer auth
 # Select method:
-#   1. login   - Enter Proton credentials (recommended)
-#   2. browser - Extract from logged-in browser session
-#   3. rclone  - Paste rclone config section
+#   1. session-fork   - Sign in via account.proton.me in your browser (default)
+#   2. login          - Enter Proton credentials
+#   3. browser        - Extract from logged-in browser session
+#   4. login-captcha  - Like login, but can also solve a CAPTCHA
 ```
 
 After successful authentication, `config.yaml` is updated with your selected method.
 
 ---
 
-## Login (Recommended)
+## Session-fork (Default)
+
+Sign in to account.proton.me the way you normally would (any 2FA method, security keys, passkeys, SSO), in whatever browser you like - on this machine or any other, e.g. your phone. `lumo-tamer` never sees your password: it reserves a "session fork" (the same SSO mechanism Proton uses internally to hand a session between Mail, Calendar, Drive, Pass, and Lumo), prints a sign-in URL and a QR code, and polls Proton's servers until you've signed in. No running browser or inbound network access is needed on the machine running `lumo-tamer`, so this works headless and over SSH without any port forwarding.
+
+Two ways to complete it, both leading to the same sign-in:
+- **Open the printed URL** in any browser, on any device, and sign in there with your usual credentials/2FA.
+- **Scan the QR code from within a Proton app** you're already signed into on your phone (Proton Mail > "Settings" > "Sign in on another device") to approve instantly, no typing anything. This QR is *not* a URL - don't scan it with a regular camera/QR app, it'll show "Invalid format" there.
+
+This is the only method besides `browser` that supports full conversation sync.
+
+### Why Session-fork?
+
+- **Any login method**: 2FA, security keys, passkeys, SSO - whatever your account normally uses, handled entirely by account.proton.me
+- **No browser needed on this machine**: just polls an API endpoint; sign in from any device
+- **Full conversation sync**: fetches `userKeys`/`masterKeys` directly, same as `browser`, but via plain API calls instead of browser scraping
+- **SSH/headless friendly**: print-a-URL-and-poll needs no callback, deep link, or port forwarding
+
+### Setup
+
+1. Run `tamer auth session-fork` (or just `tamer auth`, since it's the default).
+2. Either open the printed URL in a browser and sign in, or scan the QR code from within an already-signed-in Proton app on your phone (see above).
+3. `lumo-tamer` polls automatically and continues once you're signed in (up to 10 minutes by default).
+
+### Config
+
+```yaml
+auth:
+  method: session-fork
+  sessionFork:
+    pollIntervalSeconds: 10
+    maxPollAttempts: 60
+    maxConsecutiveFailures: 3
+    # Must carry Lumo's app scope. If account.proton.me rejects this value,
+    # try a desktop client ID instead, e.g. "linux-lumo".
+    childClientID: "web-lumo"
+    # QR code for Proton's own "sign in with another device" feature (see above).
+    showQrCode: true
+```
+
+### Limitations
+
+- **Proprietary, undocumented protocol**: this is Proton's internal session-fork mechanism, reverse-engineered from Proton's open-source clients (WebClients, the Pass CLI, lumo-desktop) rather than a documented public API - it could change without notice.
+- **10-minute window**: if you don't finish signing in within `pollIntervalSeconds * maxPollAttempts`, the command times out and you need to re-run it.
+
+Confirmed working end-to-end (2026-12-01): the default `childClientID:
+"web-lumo"` comes back with `lumo` in the fork's `Scopes`, and
+`userKeys`/`masterKeys` fetch successfully, enabling full conversation sync.
+
+### Troubleshooting
+
+**"Could not fetch encryption keys" warning after signing in**
+- The `childClientID` didn't carry Lumo's app scope. Try `auth.sessionFork.childClientID: "linux-lumo"` (or `"macos-lumo"`/`"windows-lumo"`) instead of the default `"web-lumo"`, then re-run `tamer auth session-fork`.
+
+**Sign-in times out**
+- You have `maxPollAttempts * pollIntervalSeconds` seconds (10 minutes by default) to finish signing in after the URL is printed. Re-run the command if you need more time, or raise `maxPollAttempts`.
+
+---
+
+## Login
 
 A secure and lightweight option where you provide your credentials. Requires Go. No support for CAPTCHA or conversation sync.
 
@@ -37,7 +96,7 @@ Uses Proton's SRP (Secure Remote Password) protocol via a Go binary built from [
 
 1. Build the Go binary:
    ```bash
-   # Requires Go 1.24+
+   # Requires Go 1.26+
    npm run build:login # or npm run build:all
    ```
 2. Run `tamer auth login`
@@ -62,6 +121,7 @@ auth:
 - **CAPTCHA**: May trigger CAPTCHA on Proton's servers (see tip above)
 - **No conversation sync**: Cannot fetch userKeys/masterKeys due to API scope restrictions
 - **TOTP only**: Only supports TOTP for 2FA (no security keys)
+- **Two-password accounts**: Does not prompt for a separate mailbox password, so it derives the wrong keyPassword for accounts in two-password mode. Use `login-captcha` or `browser` instead.
 
 ### Troubleshooting
 
@@ -71,7 +131,7 @@ auth:
 **"Authentication failed"**
 - Verify username/password
 - Check if 2FA is enabled (will prompt for TOTP)
-- Try browser method as fallback
+- Try `session-fork` or `browser` method as fallback
 
 ---
 
@@ -136,74 +196,86 @@ WARN: Conversation persistence may not work without ClientKey
 
 ---
 
-## Rclone
+## Login-captcha
 
-Use rclone to log in and copy the tokens from its config file. No conversation sync.
+Same credential-based flow as Login, but can also solve a CAPTCHA challenge itself: it serves a local page, opens it in your default browser, and retries the login once you solve it. Requires Go. No support for conversation sync.
 
-### Why Rclone?
+Uses [proton-auth](https://github.com/Arsylk/proton-auth) by Arsylk, a standalone Go library and CLI built on [go-proton-api](https://github.com/henrybear327/go-proton-api). lumo-tamer pins its version in `src/auth/login-captcha/go/go.mod` and runs the binary; this repository carries no login code for this method, only the pinned, checksum-verified build.
 
-- **No Go toolchain**: Just paste config from existing rclone setup
-- **CAPTCHA bypass**: rclone handles CAPTCHA during `rclone config`
-- **Full keyPassword**: rclone stores the derived mailbox password
+This is a separate, opt-in method from `login`.
+
+### Why Login-captcha?
+
+- **Handles CAPTCHA itself**: No need to fall back to the browser method when Proton asks for a CAPTCHA
+- **Two-password accounts**: Automatically prompts for the separate mailbox password when the account needs one; plain `login` has no such prompt and derives the wrong keyPassword for these accounts
+- **Direct keyPassword access**: Same as Login, derives the mailbox password needed for encryption
 
 ### Setup
 
-1. Install rclone
-2. Add a "proton drive" remote named "lumo-tamer" as described here: https://rclone.org/protondrive/. If you hit a CAPTCHA, try logging in to Proton in any regular browser from the same IP first. See [rclone remote setup](https://rclone.org/remote_setup/) for extra ways to login into rclone.
-3. Test if rclone succeeds: `rclone about lumo-tamer:`
-4. Find your rclone config file: `~/.config/rclone/rclone.conf` (Linux/macOS) or `%APPDATA%\rclone\rclone.conf` (Windows)
-5. Copy the tokens under lumo-tamer manually or `grep -A 6 "lumo-tamer" rclone.conf`
-6. Run `tamer auth rclone`.
-7. Paste your rclone config section when prompted.
+1. Build the binary:
+   ```bash
+   # Requires Go 1.26+
+   npm run build:login-captcha # or npm run build:all
+   ```
+2. Run `tamer auth login-captcha`
+3. Enter username, password, TOTP code (if 2FA is enabled), and mailbox password (only asked if the account uses two-password mode).
+4. If Proton demands a CAPTCHA, it is served on a local URL and opened in your default browser (set `captchaAutoOpen: false` to disable auto-open). Solve it there and login continues automatically. On a headless machine, forward the printed port first: `ssh -L <port>:127.0.0.1:<port> <host>`, then open the URL locally.
 
-> **Warning:** This method reuses tokens/keys that are stored insecurely by rclone. Use it as a fallback if the other two methods don't work. If you already use rclone for Proton Drive, add a separate remote for lumo-tamer, as lumo-tamer will refresh tokens and invalidate the ones used by rclone.
+### Config
 
-### Config Format
-
-Paste the INI section from your rclone config:
-
-```ini
-[lumo-tamer]
-type = protondrive
-client_uid = abc123...
-client_access_token = xyz789...
-client_refresh_token = def456...
-client_salted_key_pass = base64encodedKeyPassword==
+```yaml
+auth:
+  method: login-captcha
+  login:
+    # Shared with the login method: headers to help avoid CAPTCHA
+    appVersion: "macos-drive@1.0.0-alpha.1+rclone"
+    userAgent: "Mozilla/5.0 ..."
+  loginCaptcha:
+    binaryPath: "./dist/proton-auth-captcha"
+    # Open the CAPTCHA page in the default browser automatically
+    captchaAutoOpen: true
+    # Extra flags passed through to the binary as-is, e.g. ["-proxy", "socks5://host:1080"]
+    # See https://github.com/Arsylk/proton-auth#readme for available flags
+    extraArgs: []
 ```
 
 ### Limitations
 
+- **CAPTCHA needs a browser somewhere**: When Proton requires a CAPTCHA, you solve it on a locally served page (see Setup above)
 - **No conversation sync**: Cannot fetch userKeys/masterKeys due to API scope restrictions
-- **Manual paste**: Must paste config section each time (not auto-read from file)
+- **TOTP only**: Only supports TOTP for 2FA (no security keys)
+- **Third-party binary**: Unlike `login`, this depends on a Go project maintained outside this repository (MIT licensed, pinned by version)
+- **Advanced flags need `extraArgs`**: `tamer auth login-captcha` always runs the binary interactively and only sets `--app-version`/`--user-agent`/`--captcha-auto-open` by default. Other flags (env-var credentials, `--totp-secret`, `--proxy`, `--skip-key-password`, etc.) are not modeled individually, use `loginCaptcha.extraArgs` to pass them through. See [proton-auth's README](https://github.com/Arsylk/proton-auth#readme) for what's available.
 
 ### Troubleshooting
 
-**"Remote is not a protondrive type"**
-- Ensure you're pasting a protondrive section, not another remote type
+**"proton-auth binary not found"**
+- Build it: `npm run build:login-captcha`
 
-**"Missing required fields"**
-- Your rclone config may need refresh: `rclone config reconnect lumo-tamer:`
+**"Authentication failed"**
+- Verify username/password
+- Check if 2FA is enabled (will prompt for TOTP)
+- Try the `session-fork`, `login`, or `browser` method as fallback
 
 ---
 
 ## Comparison
 
-| Feature | Login | Browser | Rclone |
-|---------|-------|---------|--------|
-| Conversation sync | No | Yes | No |
-| keyPassword | Yes | Yes | Yes |
-| Token refresh | Automatic | Automatic | Automatic |
-| 2FA support | TOTP only | Any | Any (via rclone) |
-| CAPTCHA handling | May fail | Browser handles | rclone handles |
-| Extra tools needed | Go binary | Browser + CDP | rclone |
-| Setup complexity | Medium | Medium | Low |
+| Feature | Session-fork | Login | Browser | Login-captcha |
+|---------|--------------|-------|---------|----------------|
+| Conversation sync | Yes | No | Yes | No |
+| keyPassword | Yes | Yes | Yes | Yes |
+| Token refresh | Automatic | Automatic | Automatic | Automatic |
+| 2FA support | Any | TOTP only | Any | TOTP only |
+| CAPTCHA handling | Browser handles | May fail | Browser handles | Local page in browser |
+| Extra tools needed | None | Go binary | Browser + CDP | Go binary (3rd-party) |
 
 ### Conversation Sync
 
-Only **browser** auth supports conversation sync because:
-- Browser tokens have full API scope (including `/lumo/*` endpoints)
-- Browser extraction caches `userKeys` and `masterKeys` which bypass scope checks
-- Login and rclone tokens lack the `lumo` scope needed for the spaces API
+Only **session-fork** and **browser** auth support conversation sync because:
+- Their tokens have full API scope (including `/lumo/*` endpoints)
+- Both cache `userKeys` and `masterKeys` which bypass scope checks
+- Login and login-captcha tokens lack the `lumo` scope needed for the spaces API
 
 ---
 
@@ -234,7 +306,7 @@ All methods store a `refreshToken` and use Proton's `/auth/refresh` endpoint:
 
 When token refresh fails, make sure that:
 - Your browser/lumo tabs used for the `browser` auth method are closed after extraction.
-- You don't reuse the same tokens (from `browser` or `rclone`) across different machines.
+- You don't reuse the same tokens (from `browser`) across different machines.
 
 ---
 

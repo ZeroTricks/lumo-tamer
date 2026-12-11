@@ -11,7 +11,7 @@ lumo-tamer supports two conversation stores:
 
 ConversationStore is the way forward, but still new. It will allow future lumo-tamer versions to make Lumo remember and search past converations.  
 However, FallbackStore is the default for now (`useFallbackStore: true`) because:
-- ConversationStore needs more testing (general performance and performance with `login`and `rclone` authentications)
+- ConversationStore needs more testing (general performance and performance with `login` authentication)
 - Persistence is not required for the core functionality of chatting with Lumo
 
 To sync conversations with other Lumo instances (web- or mobile apps), **browser authentication** is required.

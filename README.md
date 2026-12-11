@@ -1,5 +1,10 @@
 # lumo-tamer
 
+> ## ⚠️ Proton has launched an official Lumo API
+> Proton officially launched the [Lumo API](https://proton.me/blog/lumo-code-api). Try that instead of lumo-tamer.
+>
+> This project is now obsolete and will most probably be archived soon.
+
 ```
                         ┌─────────────────┐     ┌─────────────────┐
 ┌─────────────────┐     │   lumo-tamer    │◄───►│  Home Assistant │
@@ -14,11 +19,6 @@
 
 Use [Proton Lumo](https://lumo.proton.me/) in your favorite AI-enabled app or on the command line.
 
-> **Official API support [is coming](https://www.reddit.com/r/lumo/comments/1qsa8xq/comment/o304ez3/) to Lumo!**  
-> lumo-tamer will be ported to use the new API when it becomes available, and obsolete parts will be stripped out (depending on API features such as OpenAI compatibility, tools, conversation support). If you can't wait, give lumo-tamer a go!
-
-
-
 [Lumo](https://lumo.proton.me/about) is Proton's privacy-first AI assistant, powered by open-source LLMs running exclusively on Proton-controlled servers. Your prompts and responses are never logged, stored, or used for training. See Proton's [security model](https://proton.me/blog/lumo-security-model) and [privacy policy](https://proton.me/support/lumo-privacy) for details.
 
 lumo-tamer is a lightweight local proxy that talks to Proton's Lumo API using the same protocol as the official web client. All data in transit is encrypted and subject to the same privacy protections as the official client. Think "proton-bridge for Lumo".
@@ -26,6 +26,8 @@ lumo-tamer is a lightweight local proxy that talks to Proton's Lumo API using th
 ## Features
 
 - OpenAI-compatible API server with experimental tool support.
+- Select the Lumo 2.0 model tier (Lite/Max) and thinking mode per request, via the OpenAI `model` and `reasoning_effort` fields.
+- Image input (vision): send pictures with your messages, e.g. from Frigate's Generative AI features.
 - Interactive CLI, let Lumo help you execute commands, read, create and edit files.
 - Sync your conversations with Proton to access them on https://lumo.proton.me or in mobile apps.
 
@@ -38,7 +40,7 @@ This is an unofficial, personal project in early stages of development, not affi
 
 - A Proton account (free works; [Lumo Plus](https://lumo.proton.me/) gives unlimited daily chats)
 - Node.js 18+ & npm
-- Go 1.24+ (for the `login` auth method)
+- Go 1.26+ (for the `login` and `login-captcha` auth methods)
 - Docker (optional, for containerized setup)
 
 ## Quick Start
@@ -58,27 +60,9 @@ For Docker installation, see [Docker](#docker).
 
 ### 2. Authenticate
 
-- Run `tamer auth login`
-- Enter your Proton credentials and (optionally) 2FA code.
+Run `tamer auth` and sign in via the printed URL or QR code, the same way you'd sign in to any Proton app.
 
-<details>
-<summary><strong>I'm asked to enter a CAPTCHA</strong></summary>
-
-Log in to Proton in a regular browser from the same IP first. This often clears the challenge. If you're still hit with a CAPTCHA challenge after, you might want to try an [alternative auth method](docs/authentication.md).
-</details>
-
-<details>
-<summary><strong>Why do I have to enter my password?</strong></summary>
-
-Proton's security model doesn't allow for a simple OAuth authentication. Your credentials are not saved or logged, and security tokens are stored encrypted.
-Alternatively, you can authenticate via:
-- **browser**: Extract tokens from a Chrome session. Required when you want to sync conversations with Lumo's webclient.
-- **rclone**: Paste tokens from an rclone configuration with proton-drive.
-
-See [docs/authentication.md](docs/authentication.md) for details and troubleshooting.
-
-</details>
-
+Alternatively, sign-in with saved credentials, browser extraction, etc. See [Authentication](authentication.md).
 <details>
 <summary><strong>I get an error saying no secure key storage is available.</strong></summary>
 
@@ -123,7 +107,7 @@ Set an API key in `config.yaml`:
 server:
   apiKey: my-super-secret-key
   port: 3003            #Optional, change listening port
-  bodyLimit: "500kb"    #Optional, adjust bodyLimit for larger client payloads
+  bodyLimit: "10mb"     #Optional, adjust bodyLimit for larger client payloads (default 6mb)
 ```
 
 Then run:
@@ -196,6 +180,51 @@ cli:
   enableWebSearch: true
 ```
 
+### Model Tiers and Thinking Mode
+
+lumo-tamer maps standard OpenAI request fields to Lumo 2.0's model tier and answer mode:
+
+- `model`: `lumo` (Proton auto-routes), `lumo-lite`, or `lumo-max`. These are advertised on `/v1/models`; an unknown model returns HTTP 400.
+- `reasoning_effort`: `high` (also `low`/`medium`) turns on thinking mode, `none` turns it off. In the Responses API, use `reasoning.effort` instead.
+
+Defaults and surfacing are configurable:
+
+```yaml
+server:
+  # Tier used when a request omits the model field: auto, lumo-lite, lumo-max
+  defaultModelTier: "auto"
+  # Models advertised on /v1/models and accepted in the model field
+  allowedModels: ["lumo", "lumo-lite", "lumo-max"]
+  reasoning:
+    # Used when a request omits reasoning_effort: "none" or "high"
+    default: "none"
+    # Forward Lumo's thinking tokens as delta.reasoning_content (streaming)
+    # or message.reasoning_content (non-streaming)
+    surfaceThinking: false
+```
+
+> **Note:** Availability of `lumo-max` and thinking mode depends on your Proton plan. Requests are end-to-end encrypted the same way as the rest of lumo-tamer.
+
+**Known limitations:**
+- `low`/`medium`/`high` effort values are equivalent: Lumo only has binary thinking on/off.
+- `"none"` is a lumo-tamer extension; standard OpenAI clients don't send it (the config default covers that case).
+- `reasoning_content` follows Deepseek's convention, not the OpenAI spec. It works with clients that support it (Cursor, Open WebUI with Deepseek config). For the Responses API, reasoning is not yet surfaced.
+
+### Image Input
+
+Vision-capable clients can send images (`image_url` / `input_image` content parts) with their messages; lumo-tamer forwards them to Lumo end-to-end encrypted. Enabled by default; limits are configurable:
+
+```yaml
+server:
+  images:
+    maxImageSize: "4mb"       # per image
+    maxImagesPerRequest: 10   # most recent images are kept, like Lumo's web client
+    allowRemoteUrls: false    # let lumo-tamer download http(s) image URLs
+  bodyLimit: "6mb"            # must fit the base64 payloads
+```
+
+See [Image Input](docs/images.md) for formats, limits, Frigate setup and examples.
+
 ### Instructions
 
 Customize instructions with `server.instructions.template` and `cli.instructions.template`. See [`config.defaults.yaml`](config.defaults.yaml) for more options.
@@ -257,7 +286,7 @@ The server implements a subset of OpenAI-compatible endpoints and has so far bee
 |----------|-------------|
 | `POST /v1/chat/completions` | [OpenAI chat completions](https://platform.openai.com/docs/api-reference/chat/create) |
 | `POST /v1/responses` | [OpenAI responses API](https://platform.openai.com/docs/api-reference/responses/create) |
-| `GET /v1/models` | List available models ('lumo') |
+| `GET /v1/models` | List available models (`lumo`, `lumo-lite`, `lumo-max`) |
 | `GET /health` | Health check |
 | `GET /metrics` | [Prometheus metrics](docs/development.md#metrics) |
 
@@ -272,10 +301,24 @@ See the [full guide](docs/howto-home-assistant.md). TLDR:
 - To let Lumo control your devices, set `server.customTools.enabled: true` in `config.yaml` (Experimental, see [Custom Tools](docs/custom-tools.md)).
 - Open HA Assist in your dashboard or phone and chat away.
 
+### Frigate
+
+Point Frigate's Generative AI `openai` provider at lumo-tamer to get Lumo-generated object and review descriptions from camera images:
+
+```yaml
+genai:
+  provider: openai
+  base_url: http://yourhost:3003/v1
+  api_key: your-secret-api-key-here
+  model: lumo
+```
+
+See [Image Input](docs/images.md#frigate).
+
 ### OpenClaw
 Add Lumo to `models.providers` in your OpenClaw config. [Example](docs/openclaw.md).
 
-### OpenCode
+### OpenCode V1
 Add Lumo to `models.providers` in your `opencode.json` configuration file. [Example](docs/opencode.md).
 
 ### Nanocoder
@@ -317,14 +360,21 @@ It is recommended to run lumo-tamer's server in a Docker container.
 ### Install
 
 ```bash
-git clone https://github.com/ZeroTricks/lumo-tamer.git
-cd lumo-tamer
-docker compose build tamer
+mkdir lumo-tamer && cd lumo-tamer
+curl -O https://raw.githubusercontent.com/ZeroTricks/lumo-tamer/main/docker-compose.yml
+docker compose pull tamer
 # Create secret key to encrypt the token vault (or alternatively, use another secrets manager)
 mkdir -p secrets && chmod 700 secrets
 openssl rand -base64 32 > secrets/lumo-vault-key
 chmod 600 secrets/lumo-vault-key
 ```
+
+> **Building locally instead?**
+> Clone the repo and run `docker compose build tamer` instead of `pull`.
+
+> **Upgrading from <=v0.7.0?**
+> Follow the steps described in the [v0.8.0 release notes](https://github.com/ZeroTricks/lumo-tamer/releases/tag/v0.8.0).
+
 
 ### Configure
 
@@ -340,22 +390,12 @@ server:
 ### Authenticate
 
 ```bash
-docker compose run --rm -it tamer auth login
+docker compose run --rm -it tamer auth
 ```
 
-Enter your Proton email, password, and 2FA code (if enabled).
+Sign in via the printed URL or QR code, the same way you'd sign in to any Proton app.
 
-<details>
-<summary><strong>I'm asked to enter a CAPTCHA</strong></summary>
-
-Log in to Proton in a regular browser from the same IP first. This often clears the challenge. If you're still hit with a CAPTCHA challenge after, you might want to try an [alternative auth method](docs/authentication.md).
-</details>
-
-<details>
-<summary><strong>Why do I have to enter my password?</strong></summary>
-
-Proton's security model doesn't allow for a simple OAuth authentication. Your credentials are not saved or logged, and security tokens are stored encrypted. [Read further](docs/authentication.md#security) for more information or other authentication methods.
-</details>
+> **Other methods:** Sign-in with saved credentials, browser extraction, etc. See [docs/authentication.md](docs/authentication.md).
 
 ### Run
 Server:
@@ -380,6 +420,7 @@ See [docs/](docs/) for detailed documentation:
 - [Authentication](docs/authentication.md): Auth methods, setup and troubleshooting
 - [Conversations](docs/conversations.md): Conversation persistence and sync
 - [Custom Tools](docs/custom-tools.md): Tool support for API clients
+- [Image Input](docs/images.md): Vision support, formats, limits and Frigate setup
 - [Home Assistant Guide](docs/howto-home-assistant.md): Use Lumo as your Voice Assistant
 - [Local Actions](docs/local-actions.md): CLI file operations and code execution
 - [Development](docs/development.md): Development setup and workflow

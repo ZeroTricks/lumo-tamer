@@ -30,8 +30,7 @@ export { extractBrowserTokens, runBrowserAuthentication } from './browser/authen
 export type { ExtractionOptions, ExtractionResult } from './browser/authenticate.js';
 
 // Re-export extraction utilities (for scripts)
-export { runProtonAuth } from './login/proton-auth-cli.js';
-export { parseRcloneSection } from './rclone/index.js';
+export { runProtonAuth } from './proton-auth-cli.js';
 
 /**
  * Create an auth provider by loading tokens from vault.

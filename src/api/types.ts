@@ -28,10 +28,30 @@ export interface AssistantMessageWithToolCalls {
   tool_calls: OpenAIToolCall[];
 }
 
+// Content parts (multimodal messages). Image parts are decoded in src/api/images.ts.
+export interface TextContentPart {
+  type: 'text' | 'input_text';
+  text: string;
+}
+
+export interface ImageUrlContentPart {
+  type: 'image_url';
+  image_url: { url: string; detail?: 'auto' | 'low' | 'high' } | string;
+}
+
+export interface InputImageContentPart {
+  type: 'input_image';
+  image_url?: string | { url: string };
+  file_id?: string;
+  detail?: 'auto' | 'low' | 'high';
+}
+
+export type ContentPart = TextContentPart | ImageUrlContentPart | InputImageContentPart;
+
 // Standard message with role and content
 export interface StandardChatMessage {
   role: 'user' | 'assistant' | 'system';
-  content: string;
+  content: string | ContentPart[];
 }
 
 // Union type for all possible chat messages in requests
@@ -66,6 +86,8 @@ export interface OpenAIChatRequest {
   stream?: boolean;
   temperature?: number;
   max_tokens?: number;
+  // Thinking mode: 'none' disables; 'low'/'medium'/'high' enable reasoning.
+  reasoning_effort?: 'none' | 'low' | 'medium' | 'high' | null;
   tools?: OpenAITool[];
   user?: string;
   // Custom extension for conversation persistence
@@ -77,6 +99,8 @@ export interface ChatMessageWithTools {
   role: 'assistant';
   content: string | null;
   tool_calls?: OpenAIToolCall[];
+  // Thinking/reasoning text (when surfaceThinking is enabled).
+  reasoning_content?: string;
 }
 
 export interface OpenAIChatResponse {
@@ -111,6 +135,8 @@ export interface StreamingToolCallDelta {
 export interface StreamingDelta {
   role?: 'assistant';
   content?: string;
+  // Thinking/reasoning text (when surfaceThinking is enabled).
+  reasoning_content?: string;
   tool_calls?: StreamingToolCallDelta[];
 }
 
@@ -134,13 +160,15 @@ export interface FunctionCallOutput {
 }
 
 export type OpenAIResponseMessage =
-  | { role: string; content: string }
+  | { role: string; content: string | ContentPart[] }
   | FunctionCallOutput;
 
 export interface OpenAIResponseRequest {
   model?: string;
   input?: string | Array<OpenAIResponseMessage>;
   instructions?: string;
+  // Thinking mode (Responses API places effort under reasoning.effort).
+  reasoning?: { effort?: 'none' | 'low' | 'medium' | 'high' | null };
   stream?: boolean;
   temperature?: number;
   max_output_tokens?: number;
@@ -158,7 +186,7 @@ export interface OpenAIResponseRequest {
 }
 
 // Output item types for OpenAI Response
-export type OutputItem = MessageOutputItem | FunctionCallOutputItem;
+export type OutputItem = MessageOutputItem | FunctionCallOutputItem | ReasoningOutputItem;
 
 export interface MessageOutputItem {
   type: 'message';
@@ -179,6 +207,17 @@ export interface FunctionCallOutputItem {
   status: 'completed' | 'in_progress';
   name: string;
   arguments: string;
+}
+
+export interface ReasoningOutputItem {
+  type: 'reasoning';
+  id: string;
+  status: 'completed' | 'in_progress';
+  summary: string[];
+  content: Array<{
+    type: 'reasoning_text';
+    text: string;
+  }>;
 }
 
 export interface OpenAIResponse {
@@ -239,4 +278,6 @@ export type ResponseStreamEvent =
   | { type: 'response.output_text.done'; item_id: string; output_index: number; content_index: number; text: string; sequence_number: number }
   | { type: 'response.function_call_arguments.delta'; item_id: string; output_index: number; delta: string; sequence_number: number }
   | { type: 'response.function_call_arguments.done'; item_id: string; output_index: number; arguments: string; name: string; sequence_number: number }
+  | { type: 'response.reasoning_text.delta'; item_id: string; output_index: number; content_index: number; delta: string; sequence_number: number }
+  | { type: 'response.reasoning_text.done'; item_id: string; output_index: number; content_index: number; text: string; sequence_number: number }
   | { type: 'error'; code: string; message: string; param: string | null; sequence_number: number };

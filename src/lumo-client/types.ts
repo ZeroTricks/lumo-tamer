@@ -11,11 +11,28 @@ export type {
     RequestId,
     ToolName,
     Turn,
+    WireImage,
 } from '@lumo/lib/lumo-api-client/core/types.js';
 
 export { Role } from '@lumo/types-api.js';
 
+import type { WireImage } from '@lumo/lib/lumo-api-client/core/types.js';
+
 // Local-only types
+
+/**
+ * An inbound image (API client upload) in Lumo's wire shape, plus local metadata
+ * used to build the `<lumo-image>` marker. Extra fields never reach the wire:
+ * the body builder only reads `data` and `encrypted`.
+ */
+export interface ImageInput extends WireImage {
+    /** Detected MIME type (from magic bytes). */
+    mimeType?: string;
+    /** Display name used in the marker (e.g. `image-1.jpg`); OpenAI parts carry no filename. */
+    name?: string;
+    /** Decoded size in bytes. */
+    size?: number;
+}
 
 // API adapter interface
 export interface ProtonApiOptions {
@@ -28,6 +45,22 @@ export interface ProtonApiOptions {
 }
 
 export type ProtonApi = (options: ProtonApiOptions) => Promise<ReadableStream<Uint8Array> | unknown>;
+
+/**
+ * Error thrown by the ProtonApi transport for non-2xx responses.
+ * Carries the full Proton error context so callers can decode terminal errors
+ * (e.g. app-version rejection, tier/quota limits) from the response body.
+ */
+export interface ProtonApiError extends Error {
+    /** HTTP status code */
+    status?: number;
+    /** Proton API error code (from the response body's `Code` field) */
+    Code?: number;
+    /** Parsed JSON error body, if the response was JSON */
+    data?: unknown;
+    /** Raw response body text */
+    body?: string;
+}
 
 // Cached user keys structure (for persistence without core/v4/users scope)
 export interface CachedUserKey {
@@ -60,7 +93,7 @@ export interface PersistedSessionData {
     persistedAt: number;
     // Legacy fields - only present in old vaults that need re-auth
     blob?: string;
-    payloadVersion?: 1 | 2;
+    payloadVersion?: 1 | 2 | 3;
     clientKey?: string;
 }
 
@@ -96,6 +129,26 @@ export interface AssistantMessageData {
 
 // LumoClient types
 
+/** OpenAI-style model id selecting the Lumo tier. */
+export type LumoModelTier = 'auto' | 'lumo-lite' | 'lumo-max';
+
+/**
+ * Usage/limit info from the chat/completions `usage` SSE chunk.
+ * Proton reports completion tokens + limit metadata, but NOT prompt or
+ * reasoning token counts, so those are intentionally absent.
+ */
+export interface LumoUsage {
+    completion_tokens?: number;
+    /** Which tier bucket the request was billed against ('lite' | 'max'). */
+    applied_limit_category?: string;
+    /** Remaining per-bucket limits (lite/max/images), or null on unlimited plans. */
+    remaining_limits?: Record<string, number | null> | null;
+    /** Whether an image-generation limit was applied. */
+    image_limit_applied?: boolean;
+    /** Serving model id (hashed for encrypted requests). */
+    model?: string;
+}
+
 export interface LumoClientOptions {
     enableEncryption?: boolean;
     endpoint?: string;
@@ -104,12 +157,34 @@ export interface LumoClientOptions {
     instructions?: string;
     /** Where to inject instructions: 'first' or 'last' user turn. Default: 'first'. */
     injectInstructionsInto?: 'first' | 'last';
+    /** Model tier (Lite/Max). Defaults to 'auto'. */
+    modelTier?: LumoModelTier;
+    /** Thinking mode: request reasoning (reasoning_effort:'high'). */
+    enableReasoning?: boolean;
+    /** Sink for reasoning/thinking chunks (always drained, even if unused). */
+    onReasoning?: (content: string) => void;
+    /**
+     * Max number of images sent per request, counted over all turns. Older images
+     * beyond the limit are dropped and replaced by a placeholder (mirrors Lumo's web
+     * client). Undefined: no limit.
+     */
+    maxImagesPerRequest?: number;
+    /** Advertise Lumo's native describe_image tool when the turns carry images. */
+    enableDescribeImageTool?: boolean;
 }
 
 /** Result from a chat request. */
 export interface ChatResult {
     /** Assistant message data ready for persistence */
     message: AssistantMessageData;
+    /** Accumulated reasoning/thinking text (when reasoning_effort was high) */
+    reasoning?: string;
+    /** Usage/limit metadata from the final `usage` chunk */
+    usage?: LumoUsage;
+    /** Total character count of the turns actually sent to Lumo (post-instruction injection), for prompt token estimation. */
+    promptLength?: number;
+    /** Character count of the raw Lumo response (pre-stripping), for completion token estimation. */
+    completionLength?: number;
     /** Generated conversation title (for new conversations) */
     title?: string;
     /** Whether the native tool call failed server-side (tool_result contained error) */
